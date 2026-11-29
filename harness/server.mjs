@@ -30,7 +30,7 @@ import { promisify } from "node:util";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { graphify, GraphifyError, GraphifyMissing, GRAPHIFY_INSTALL, GRAPHIFY_VERSION, lessonMapData, localGraphifyVersion, overlayLevels, withOverlay, fileMapHtml, TEST_FILE } from "./graph.mjs";
 
-const VERSION = "0.3.35";
+const VERSION = "0.3.36";
 const BASE = (process.env.OPENSRCER_URL || "https://opensrced.vercel.app").replace(/\/+$/, "");
 // A host that doesn't fill in `${user_config.…}` (plugin .mcp.json) leaves the literal: that is no token.
 const TOKEN = /^\$\{/.test(process.env.OPENSRCER_TOKEN ?? "") ? "" : process.env.OPENSRCER_TOKEN || "";
@@ -260,7 +260,8 @@ function profileText(body) {
       ...(body.advice.written ? [`${body.advice.written.path}: "${body.advice.written.text}"`] : []),
       `Draft for the user to finish and post themselves: "${body.advice.comment}"`, "");
   }
-  lines.push(`Measured from ${p.window.prs} PRs opened ${String(p.window.from).slice(0, 10)} to ${String(p.window.to).slice(0, 10)}. Full page: ${body.page}`);
+  // No PRs read (PRs turned off, or none in the window): there are no dates to give (it said "opened null to null").
+  lines.push(p.window.prs ? `Measured from ${p.window.prs} PRs opened ${String(p.window.from).slice(0, 10)} to ${String(p.window.to).slice(0, 10)}. Full page: ${body.page}` : `No pull requests to measure. Full page: ${body.page}`);
   return lines.join("\n");
 }
 

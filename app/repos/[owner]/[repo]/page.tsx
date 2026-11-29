@@ -56,7 +56,7 @@ export default function RepoProfilePage({ params }: { params: Promise<{ owner: s
       {state && "profile" in state && (
         <>
           <p className="meta mb-10">
-            <span>{state.profile.window.prs} PRs opened {day(state.profile.window.from)} – {day(state.profile.window.to)}</span>
+            <span>{state.profile.window.prs ? `${state.profile.window.prs} PRs opened ${day(state.profile.window.from)} – ${day(state.profile.window.to)}` : "No pull requests to measure"}</span>
             <span>{state.profile.maintainers} maintainer{state.profile.maintainers === 1 ? "" : "s"} seen</span>
             <a className="text-link" href={`https://github.com/${state.profile.repo}`} target="_blank" rel="noreferrer">Open on GitHub</a>
           </p>

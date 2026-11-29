@@ -153,7 +153,7 @@ function claimIn(i: IssueNode): string | null {
 const PATCH = /^```(?:diff|patch)\b|^--- a\/.*\n\+\+\+ b\/|github\.com\/[\w.-]+\/[\w.-]+\/commit\/[0-9a-f]{7,40}\b/m;
 
 type IssueNode = {
-  number: number; title: string; url: string; body: string | null; createdAt: string;
+  number: number; title: string; url: string; body: string | null; createdAt: string; isPinned?: boolean;
   labels: { nodes: Array<{ name: string }> }; assignees: { nodes: Array<{ login: string }> };
   comments: { totalCount: number; nodes: Array<{ body: string; author: { login: string } | null; authorAssociation: string; createdAt: string }> };
 };
@@ -187,7 +187,7 @@ export async function listOpenIssues(repoInput: string, token = process.env.OPEN
   try {
     repo = (await client.graphql<{ repository: typeof repo }>(
       `query OpenIssues($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { hasIssuesEnabled isArchived
-        issues(first: $n, states: OPEN, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { number title url body createdAt
+        issues(first: $n, states: OPEN, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { number title url body createdAt isPinned
           labels(first: 20) { nodes { name } } assignees(first: 5) { nodes { login } }
           comments(last: 5) { totalCount nodes { body author { login } authorAssociation createdAt } } } } } }`,
       { owner, name, n: LISTED_ISSUES_MAX },
@@ -234,7 +234,8 @@ export async function listOpenIssues(repoInput: string, token = process.env.OPEN
       number: i.number, title: i.title, url: i.url, labels, comments: i.comments.totalCount, opened: i.createdAt.slice(0, 10), taken,
       resolved: detectResolved(i.title, i.body ?? "", labels, i.comments.nodes)?.reason ?? null,
       // notReadyLabel expects lowercase labels, as lib/issues.ts scoreIssue passes them.
-      notReady: notReadyLabel(labels.map((l) => l.toLowerCase())),
+      // Pinned: an announcement, roadmap or tracker, not a task (immer's "Who is using immer?", typer's "Roadmap").
+      notReady: i.isPinned ? "Pinned by the maintainers: an announcement or tracker, not a task." : notReadyLabel(labels.map((l) => l.toLowerCase())),
     };
   });
   return { repo: `${owner}/${name}`, issues, archived: repo.isArchived === true };

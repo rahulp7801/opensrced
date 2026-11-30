@@ -117,6 +117,12 @@ test("listOpenIssues: reads open PRs past the newest 100, and a comment linking 
     issue(1592, "t", "I’ll take this one."),
     // immer #284: a pinned announcement isn't a task.
     { ...issue(284, "Who is using immer?", "We are!"), isPinned: true },
+    // marshmallow #2953: Renovate's dashboard isn't a task.
+    { ...issue(2953, "Dependency Dashboard", "This issue lists Renovate updates."), author: { login: "renovate", __typename: "Bot" } },
+    // attrs #1620: asking for work isn't a task; a task about contributing is.
+    { ...issue(1620, "", ""), title: "Looking to Contribute - What Should I Work On?" },
+    { ...issue(1621, "", ""), title: "Contributing guide links to a dead page" },
+    { ...issue(2505, "", ""), title: "How can I become a member of the @urfave/cli team?" },
     // uutils #15983: asking for it is a claim, not yet granted.
     issue(15983, "t", "Hi, I'm interested in working on this issue as my first Rust contribution."),
   ] } } } };
@@ -137,10 +143,13 @@ test("listOpenIssues: reads open PRs past the newest 100, and a comment linking 
     [7038, "open PR #3746"], [7039, null], [888, 'the issue says "I have a draft ready"'], [889, null],
     [8427, "a patch is posted in a comment by @w"], [8428, null], [2628, "the issue includes a patch"],
     [11215, 'claimed by @w: "I opened python-poetry/poetry-core#999"'], [11216, null],
-    [1589, "the issue includes a patch"], [1590, 'claimed by @w: "and have a small fix"'], [1591, null], [1592, `claimed by @w: "I'll take this"`], [284, null],
+    [1589, "the issue includes a patch"], [1590, 'claimed by @w: "and have a small fix"'], [1591, null], [1592, `claimed by @w: "I'll take this"`], [284, null], [2953, null], [1620, null], [1621, null], [2505, null],
     [15983, `claimed by @w: "I'm interested in working on this"`]]);
   assert.deepEqual(seen.filter((s) => s.includes("/pulls?")).map((s) => new URL(`https://x${s}`).searchParams.get("page")), ["1", "2"]);
   assert.match(list.issues.find((i) => i.number === 284)?.notReady ?? "", /^Pinned by the maintainers: an announcement or tracker, not a task\./);
+  assert.equal(list.issues.find((i) => i.number === 2953)?.notReady, "Opened by a bot (@renovate): an automated dashboard or report, not a task a person asked for.");
+  for (const n of [1620, 2505]) assert.equal(list.issues.find((i) => i.number === n)?.notReady, "Someone asking what to work on or how to join, not a task.");
+  assert.equal(list.issues.find((i) => i.number === 1621)?.notReady, null);
   assert.equal(list.issues.find((i) => i.number === 3738)?.notReady, null, "an unpinned issue isn't affected");
 });
 

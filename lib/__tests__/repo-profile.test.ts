@@ -61,6 +61,10 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["AI-generated", { maintainerSays: ["This looks AI-generated; we don't accept these."] }, "ai_generated"],
   ["failing CI", { maintainerSays: ["Tests are failing, closing for now."] }, "failing_checks"],
   ["a wontfix label", { labels: { nodes: [{ name: "wontfix" }] } }, "out_of_scope"],
+  // click: the label alone says why.
+  ["a rejected AI label", { labels: { nodes: [{ name: "rejected AI" }] } }, "ai_generated"],
+  ["an ai-generated label", { labels: { nodes: [{ name: "ai-generated" }] } }, "ai_generated"],
+  ["an AI-assisted label is a disclosure, not a reason", { labels: { nodes: [{ name: "AI-assisted" }] } }, "unexplained"],
   // pyjanitor #1743: the author closed it, after the maintainer said this.
   ["a maintainer already on it (pyjanitor #1743)", withdrawn([
     say("thanks @SumanGouda however i'm already working on this; i should have been much clearer when replying to your message on the issue."),
@@ -158,6 +162,9 @@ const REQUESTS: Array<[string, string | null]> = [
   ["Please, note the review comments below, and try to fix it. Could you also add a test for the empty case?", "Could you also add a test for the empty case?"],
   ["Please address the comments about naming in the parser module and the exported types, then we can merge it.", "Please address the comments about naming in the parser module and the exported types, then we can merge it."],
   ["Please, remove the test.", "Please, remove the test."],
+  // httpx: an invitation isn't an ask; an ask beside one still is.
+  ["(And, thank you @akx!... if you're interested in the `hip` redesign, please feel free to get involved)", null],
+  ["Please feel free to ping me, and could you add a changelog entry?", "Please feel free to ping me, and could you add a changelog entry?"],
 ];
 for (const [text, expected] of REQUESTS) {
   test(`requestIn: ${JSON.stringify(text.slice(0, 40))} → ${expected === null ? "none" : "the sentence"}`, () => assert.equal(requestIn(text), expected));

@@ -53,9 +53,10 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *  25: and in written steps, agent directives and CLAs, quoted as written;
  *  26: and in close notes ("we won’t fix this");
  *  27: a quoted rule is its own list item, not the whole list: commander.js;
- *  28: a short ask that only points at the review thread isn't quoted: bubbletea),
+ *  28: a short ask that only points at the review thread isn't quoted: bubbletea;
+ *  29: nor an invitation ("please feel free to get involved"): httpx; a "rejected AI" label is the close reason: click),
  *  so a stored profile isn't served with the old verdict for up to a day. */
-export const PROFILE_RULES = 28;
+export const PROFILE_RULES = 29;
 /** Fewest PRs (or measurements) a comparison or statistic needs before it is stated. */
 export const MIN_SAMPLE = 5;
 /** A review request is stated once it recurs on this many PRs: one reviewer's
@@ -231,6 +232,8 @@ const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
 ];
 const CLOSE_LABELS: Array<[CloseReason, RegExp]> = [
   ["duplicate", /duplicate/i], ["out_of_scope", /wontfix|won't fix|invalid|not planned/i], ["stale", /stale/i],
+  // click closes them with a "rejected AI" label and no comment (55 of its 59 closed outside PRs one autumn).
+  ["ai_generated", /\b(?:rejected[- ]ai|ai[- ](?:generated|slop|junk|spam)|llm[- ]generated|slop)\b/i],
 ];
 
 const REVIEW_PATTERNS: Array<[ReviewAsk, RegExp]> = [
@@ -292,10 +295,13 @@ const DANGLING = /(:|\b(through|with|like|at|to|in|on|of|for|the|a|an|following|
  *  and it is good to go!", "Please, note the review comments below, and try to fix it."). */
 const POINTS_AT_THREAD = /\b(?:fix|address|resolve|apply|note|check|look at)\s+(?:those|these|them|the\s+(?:review\s+)?(?:comments?|suggestions?|feedback|notes?)(?:\s+(?:below|above))?)\b/i;
 const POINTER_MAX_WORDS = 12;
+/** "Please feel free to …" invites, it doesn't ask (httpx, closing a PR: "if you're interested in the `hip`
+ *  redesign, please feel free to get involved"). Dropped before ASKING looks, so another ask in the sentence still counts. */
+const INVITATION = /\bplease,?\s+feel free\b/gi;
 
 /** The first sentence in a comment that asks the contributor for something, verbatim, or null. Exported for tests. */
 export function requestIn(text: string): string | null {
-  return sentencesOf(text).find((s) => ASKING.test(s) && !DANGLING.test(s.replace(/[\s.!?]+$/, ""))
+  return sentencesOf(text).find((s) => ASKING.test(s.replace(INVITATION, "")) && !DANGLING.test(s.replace(/[\s.!?]+$/, ""))
     && !(POINTS_AT_THREAD.test(s) && s.split(/\s+/).length <= POINTER_MAX_WORDS)) ?? null;
 }
 

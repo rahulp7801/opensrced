@@ -63,6 +63,9 @@ export const MIN_REPEATS = 3;
 export const MAX_VOICES = 6;
 /** Example PRs kept per finding. */
 export const EXAMPLES = 3;
+/** "Maintainers rarely review outside PRs": at most this share merged and at least this share unanswered. */
+const UNREVIEWED_MERGED_MAX = 0.1;
+const UNREVIEWED_SILENT_MIN = 0.75;
 
 type Author = { login: string; __typename?: string } | null;
 type Comment = { createdAt: string; body: string; authorAssociation: string; author: Author };
@@ -683,6 +686,13 @@ export function profileFindings(p: RepoProfile): Finding[] {
   // Said already for a repository that takes no PRs (the Linux and Postgres mirrors).
   if (p.window.prs === 0 && s?.pullRequestsEnabled !== false) {
     out.push({ section: "start", text: `No pull requests opened ${when} were found, so nothing here is measured from this project's PRs.`, examples: [] });
+  }
+  // Outside PRs go unread (tqdm: 96 of 97 unanswered, 1 merged): said before work starts, not only under Pace.
+  const silent = p.outside.unanswered;
+  if (p.outside.merged.of >= MIN_SAMPLE && silent && silent.of > 0
+    && p.outside.merged.count <= p.outside.merged.of * UNREVIEWED_MERGED_MAX && silent.count >= silent.of * UNREVIEWED_SILENT_MIN) {
+    const merged = p.outside.merged.count;
+    out.push({ section: "start", text: `Maintainers rarely review outside PRs here right now: ${silent.count} of ${silent.of} opened ${when} got no comment or review from a maintainer, and ${merged} ${merged === 1 ? "was" : "were"} merged. Before starting, ask on the issue whether a fix would be reviewed.`, examples: silent.examples });
   }
   const ai = p.aiPolicy;
   const quote = (x: RepoAiPolicy) => x.source ? ` (${x.source}${x.evidence ? `: "${x.evidence.slice(0, 200)}"` : ""})` : "";

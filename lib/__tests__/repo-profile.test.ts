@@ -770,3 +770,25 @@ test("the profile is stored on the repo's row and reused for a day, whatever the
   assert.equal((await repoProfile(db, reread.client, "acme/app", { now: new Date("2026-11-02T02:00:00Z") })).window.prs, 3);
   assert.equal((await storedProfile(db, "Acme", "App"))?.rules, PROFILE_RULES);
 });
+
+// tqdm: 1 of 97 outside PRs merged and 96 never answered. Said before work starts, not only under Pace.
+const UNREVIEWED: Array<[string, [number, number], [number, number], boolean]> = [
+  ["tqdm: almost nothing merged or answered", [1, 97], [96, 97], true],
+  ["a project that answers but rarely merges", [1, 97], [20, 97], false],
+  ["a project that merges", [40, 97], [80, 97], false],
+  ["too few PRs to say", [0, 4], [4, 4], false],
+];
+for (const [name, [merged, of], [silent, silentOf], expected] of UNREVIEWED) {
+  test(`profileFindings: unreviewed outside PRs, ${name}`, () => {
+    const p = summarizeProfile("acme/app", []);
+    p.window.prs = of;
+    p.outside.merged = { count: merged, of, examples: [] };
+    p.outside.unanswered = { count: silent, of: silentOf, examples: ["https://github.com/tqdm/tqdm/pull/1908"] };
+    const start = profileFindings(p).filter((f) => f.section === "start" && f.text.startsWith("Maintainers rarely review"));
+    assert.equal(start.length, expected ? 1 : 0);
+    if (expected) {
+      assert.match(start[0]!.text, new RegExp(`: ${silent} of ${silentOf} opened .* got no comment or review from a maintainer, and 1 was merged\. Before starting, ask on the issue whether a fix would be reviewed\.$`));
+      assert.deepEqual(start[0]!.examples, ["https://github.com/tqdm/tqdm/pull/1908"]);
+    }
+  });
+}

@@ -182,6 +182,9 @@ test("the plugin server speaks MCP: initialize, tools, and calls that reach open
     notify("notifications/initialized");
     const tools = (await request("tools/list")).result as { tools: Array<{ name: string }> };
     assert.deepEqual(tools.tools.map((t) => t.name), ["setup_check", "repo_profile", "read_issue", "find_issues", "check_pr", "record_event", "lesson_start", "lesson_answer", "lesson_hint", "lesson_key", "lesson_reveal", "lesson_submit_own", "lesson_show"]);
+    // The README's tool table names every tool (find_issues and read_issue were missing from it).
+    const readme = readFileSync(join(process.cwd(), "harness", "README.md"), "utf8");
+    for (const t of tools.tools) assert.match(readme, new RegExp(`^\\|[^\\n]*\`${t.name}\``, "m"), `${t.name} is in harness/README.md's tool table`);
     assert.ok(tools.tools.every((t) => !("_meta" in t)), "a host without MCP Apps gets no UI metadata");
 
     const check = await request("tools/call", { name: "check_pr", arguments: {

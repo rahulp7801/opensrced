@@ -67,6 +67,8 @@ Ask your agent to help you contribute to a repository, or to teach you an issue.
 |---|---|
 | `setup_check` | Whether it all works here (token, access, git, code map, GitHub), with the fix for each problem. In Claude Code: `/opensrcer:setup` |
 | `repo_profile` | The project's measured norms: `{ "repo": "pandas-dev/pandas" }` |
+| `find_issues` | The project's newest open issues, sorted into free ones, ones whose labels say they aren't ready, ones that may be fixed already, and ones someone has taken (assigned, an open PR, a claim, or a patch in the thread): `{ "repo": "sharkdp/bat" }` |
+| `read_issue` | An issue and its newest comments (maintainers marked), the open PRs that reference it, and the repo's other open PRs: `{ "repo": "pallets/itsdangerous", "issue": 429 }` |
 | `check_pr` | The draft PR against those norms, before you open it |
 | `lesson_start` | A lesson on an issue: `{ "repo": "earthlab/earthpy", "issue": 953, "dir": "/path/to/your/clone" }` |
 | `lesson_answer`, `lesson_hint` | Your answers (graded by your agent against the step's rubric) and hints |
@@ -84,6 +86,7 @@ If your editor runs agents in a sandbox (for example VS Code's [agent sandboxing
 ## What it sends
 
 - **Profiles and PR checks:** the repository name, and the draft's facts (title, description, changed paths, line counts). No code.
+- **Issues (`find_issues`, `read_issue`):** the repository name and the issue number. The site reads them from GitHub; nothing of yours is sent.
 - **Lessons:** the issue's title and text, the project's README, graphify's graph of the checkout (files, functions, classes and how they connect; not their code), your answers, and the fix's diff from your agent's hidden worktree (or, on path B, your own change). They are stored with the lesson on your account.
 - **Never:** prompts, secrets, or anything outside the checkout you point it at.
 

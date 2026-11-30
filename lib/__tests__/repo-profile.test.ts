@@ -153,6 +153,11 @@ const REQUESTS: Array<[string, string | null]> = [
   ["I added the label for you.", null],
   ["> could you rebase?\nRebased.", null],
   ["Thanks!", null],
+  // bubbletea: asks that only point at the review thread say nothing on their own; the next real ask is taken.
+  ["Please, fix those and it is good to go!", null],
+  ["Please, note the review comments below, and try to fix it. Could you also add a test for the empty case?", "Could you also add a test for the empty case?"],
+  ["Please address the comments about naming in the parser module and the exported types, then we can merge it.", "Please address the comments about naming in the parser module and the exported types, then we can merge it."],
+  ["Please, remove the test.", "Please, remove the test."],
 ];
 for (const [text, expected] of REQUESTS) {
   test(`requestIn: ${JSON.stringify(text.slice(0, 40))} → ${expected === null ? "none" : "the sentence"}`, () => assert.equal(requestIn(text), expected));

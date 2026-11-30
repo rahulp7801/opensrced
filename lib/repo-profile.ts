@@ -52,9 +52,10 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *  24: curly apostrophes in AI policies ("We don’t accept AI-generated code" read as no policy);
  *  25: and in written steps, agent directives and CLAs, quoted as written;
  *  26: and in close notes ("we won’t fix this");
- *  27: a quoted rule is its own list item, not the whole list: commander.js),
+ *  27: a quoted rule is its own list item, not the whole list: commander.js;
+ *  28: a short ask that only points at the review thread isn't quoted: bubbletea),
  *  so a stored profile isn't served with the old verdict for up to a day. */
-export const PROFILE_RULES = 27;
+export const PROFILE_RULES = 28;
 /** Fewest PRs (or measurements) a comparison or statistic needs before it is stated. */
 export const MIN_SAMPLE = 5;
 /** A review request is stated once it recurs on this many PRs: one reviewer's
@@ -287,9 +288,15 @@ const ASKING = /\b(please|pls|could you|can you|would you|kindly|don'?t forget|(
 /** A sentence cut off where code or a link follows ("could you run it through", "with an assert like:"). */
 const DANGLING = /(:|\b(through|with|like|at|to|in|on|of|for|the|a|an|following|below))$/i;
 
+/** A short ask that only points at the review thread, saying nothing on its own (bubbletea: "Please, fix those
+ *  and it is good to go!", "Please, note the review comments below, and try to fix it."). */
+const POINTS_AT_THREAD = /\b(?:fix|address|resolve|apply|note|check|look at)\s+(?:those|these|them|the\s+(?:review\s+)?(?:comments?|suggestions?|feedback|notes?)(?:\s+(?:below|above))?)\b/i;
+const POINTER_MAX_WORDS = 12;
+
 /** The first sentence in a comment that asks the contributor for something, verbatim, or null. Exported for tests. */
 export function requestIn(text: string): string | null {
-  return sentencesOf(text).find((s) => ASKING.test(s) && !DANGLING.test(s.replace(/[\s.!?]+$/, ""))) ?? null;
+  return sentencesOf(text).find((s) => ASKING.test(s) && !DANGLING.test(s.replace(/[\s.!?]+$/, ""))
+    && !(POINTS_AT_THREAD.test(s) && s.split(/\s+/).length <= POINTER_MAX_WORDS)) ?? null;
 }
 
 const TRANSLATION_PATH =/(^|\/)(locales?|translations?|i18n|l10n)\/|\.pot?$/i;

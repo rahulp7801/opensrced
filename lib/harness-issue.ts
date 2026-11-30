@@ -132,6 +132,10 @@ export type IssueList = { repo: string; issues: ListedIssue[]; archived?: boolea
  *  ready branch in the issue is all there is. ponytail: first-person phrases only; a claim gone stale still counts. */
 const CLAIM = /\b(?:(?:i'?ll|i\s+will|i'?d\s+like\s+to|let\s+me)\s+(?:take|work\s+on|pick\s+up|tackle|grab)\s+(?:this|it)\b|(?:i'?m|i\s+am)\s+interested\s+in\s+(?:working\s+on|taking|picking\s+up|fixing)\s+(?:this|it)\b|(?:i'?m|i\s+am|we'?re|we\s+are|our\s+team\s+is)\s+(?:already\s+)?working\s+on\s+(?:this|it|a\s+fix)\b|(?:ready|my)\s+fix\s+branch\b|(?:i'?ll|i\s+will)\s+open\s+a\s+(?:pr|pull\s+request)\b|(?:i'?d\s+be|i'?m|i\s+am)\s+happy\s+to\s+(?:open|submit|send|raise)\s+a\s+(?:pr|pull\s+request)\b|(?:may|can|could)\s+i\s+(?:open|submit|send|raise)\s+a\s+(?:pr|pull\s+request)\b|opening\s+a\s+(?:pr|pull\s+request)\b|(?:(?:i|and)\s+have|i'?ve\s+got)\s+(?:a\s+)?(?:(?:small|simple|quick|working|tested|local)\s+)?(?:fix|patch|branch)\b(?!\s+(?:idea|suggestion|proposal|in\s+mind))|(?:i\s+have|i'?ve\s+got)\s+a\s+draft\b(?:\s+\w+){0,2}\s+ready\b|i(?:'ve|\s+have)?\s+(?:just\s+)?(?:opened|submitted|created|raised|sent)\s+(?:a\s+(?:pr|pull\s+request|fix)\b|[\w.-]+\/[\w.-]+#\d+|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+))/i;
 
+/** Someone asked by name to open the PR (flask #6146, the maintainer: "@hoodmane would you like to open a PR and
+ *  pass on our donation link?"): it's theirs to take. "Would anyone like to …" names nobody, so it isn't. */
+const OFFER = /@([\w-]+)\b[^.?!\n]{0,40}?\b(?:(?:would|do|could)\s+you\s+(?:like|want)\s+to|feel\s+free\s+to|want\s+to)\s+(?:open|submit|send|make|raise)\s+(?:a\s+|the\s+)?(?:pr|pull\s+request)\b/i;
+
 /** Curly apostrophes ("I’ll take this", typed on a phone) read as straight ones. */
 const straight = (s: string) => s.replace(/[’‘]/g, "'");
 
@@ -143,6 +147,8 @@ function claimIn(i: IssueNode): string | null {
   for (const c of [...i.comments.nodes].reverse()) {
     const hit = CLAIM.exec(straight(c.body));
     if (hit) return `claimed by @${c.author?.login ?? "ghost"}: "${hit[0]}"`;
+    const offer = OFFER.exec(straight(c.body));
+    if (offer) return `offered to @${offer[1]} by @${c.author?.login ?? "ghost"}: "${offer[0]}"`;
     if (PATCH.test(c.body)) return `a patch is posted in a comment by @${c.author?.login ?? "ghost"}`;
   }
   return null;
@@ -157,8 +163,9 @@ const PATCH = /^```(?:diff|patch)\b|^--- a\/.*\n\+\+\+ b\/|github\.com\/[\w.-]+\
  *  Should I Work On?"; urfave/cli #2505: "How can I become a member of the @urfave/cli team?"). */
 const ASKING_FOR_WORK = /\b(?:looking|want(?:ing)?|like) to contribute\b|\bwhat (?:should|can) I work on\b|\bbecome an? (?:member|maintainer|collaborator)\b/i;
 /** A title that says it tracks other work, as a "tracking issue" label does (nushell #19695: "Tracking: migration
- *  from …"; pluggy #628: "Tracking issue for 3.14 support"; "[Meta] …", "Umbrella: …"). */
-const TRACKING_TITLE = /^\s*(?:\[\s*(?:tracking|meta|umbrella|epic)\s*\]|(?:tracking|meta|umbrella|epic)\s*:)|\btracking issue\b/i;
+ *  from …"; pluggy #628: "Tracking issue for 3.14 support"; click #2834: "Meta Issue for Future Parser Changes";
+ *  "[Meta] …", "Umbrella: …"). */
+const TRACKING_TITLE = /^\s*(?:\[\s*(?:tracking|meta|umbrella|epic)\s*\]|(?:tracking|meta|umbrella|epic)\s*:)|\b(?:tracking|meta|umbrella) issue\b/i;
 
 type IssueNode = {
   number: number; title: string; url: string; body: string | null; createdAt: string; isPinned?: boolean; author?: { login: string; __typename?: string } | null;

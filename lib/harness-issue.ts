@@ -122,7 +122,7 @@ export type ListedIssue = {
   number: number; title: string; url: string; labels: string[]; comments: number; opened: string; taken: string | null;
   /** Why it may already be fixed (a label, its text or a newest comment), or null (lib/issues.ts detectResolved). */
   resolved: string | null;
-  /** Why its labels say it isn't ready to work on (waiting for triage, for information, a decision), or null. */
+  /** Why it isn't ready to work on (its labels: waiting for triage, for information, a decision; or pinned, opened by a bot, asking for work), or null. */
   notReady: string | null;
 };
 /** `archived`: read-only on GitHub, so none of its issues can be fixed there (atom/atom). */

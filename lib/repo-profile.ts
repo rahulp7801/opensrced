@@ -665,6 +665,8 @@ export function windowText(minDays: number, maxDays: number): string {
 /** A pinned issue's title saying the project is winding down. ponytail: titles only; a notice
  *  in the README alone isn't read. */
 const WINDING_DOWN = /\b(?:(?:soft[- ])?deprecat\w*|unmaintained|no longer (?:maintained|developed|supported)|end[- ]of[- ]life|winding down|maintenance mode|archiv\w*)\b/i;
+/** A link to the project's contributing guide (CONTRIBUTING.md, GitHub's "contributing-ov-file" tab, a /contributing page). */
+const LINKS_GUIDE = /https?:\/\/\S*contributing/i;
 /** A pinned issue's title saying pull requests are closed or paused (fzf: "Temporarily closing the repository to new pull requests"). */
 const PRS_PAUSED = /\b(?:clos\w*|paus\w*|freez\w*|not\s+accepting|no\s+longer\s+accept\w*|stop\w*\s+accepting)\b.{0,40}\b(?:pull\s+requests?|PRs?|contributions?)\b/i;
 
@@ -723,7 +725,10 @@ export function profileFindings(p: RepoProfile): Finding[] {
     out.push({ section: "start", text: `${d.path} speaks to AI agents directly: "${d.text}" This is shown to you rather than followed.`, examples: [] });
   }
   // A review that quotes the written policy (marshmallow's maintainers paste it) adds nothing.
-  const said = (p.reviewAiStatements ?? []).find((s) => !ai?.evidence || (!s.excerpt.includes(ai.evidence) && !ai.evidence.includes(s.excerpt)));
+  // One that links the contributing guide points at the written policy (rustlings: "[LLM-generated PR description
+  // are banned](…?tab=contributing-ov-file#llm-usage-policy)").
+  const said = (p.reviewAiStatements ?? []).find((s) => !LINKS_GUIDE.test(s.excerpt)
+    && (!ai?.evidence || (!s.excerpt.includes(ai.evidence) && !ai.evidence.includes(s.excerpt))));
   if (said && ai?.stance !== "banned") {
     out.push({ section: "start", text: `A maintainer said in review, which is not the written policy: "${said.excerpt}"`, examples: [said.url] });
   }

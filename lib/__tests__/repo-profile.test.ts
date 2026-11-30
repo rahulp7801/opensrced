@@ -487,6 +487,9 @@ test("the profile surfaces agent files, text addressed to agents, AI remarks in 
   assert.ok(quoted, "the fixture has a review statement");
   const written = { ...p, aiPolicy: { ...p.aiPolicy!, stance: "allowed" as const, source: "o/.github/AI_POLICY.md", evidence: quoted } };
   assert.ok(!profileFindings(written).some((f) => f.text.startsWith("A maintainer said in review")));
+  // rustlings: a remark linking the contributing guide points at the written policy, not past it.
+  const linked = { ...p, reviewAiStatements: [{ stance: "banned" as const, excerpt: "[LLM-generated PR description are banned](https://github.com/rust-lang/rustlings?tab=contributing-ov-file#llm-usage-policy)", url: "https://github.com/rust-lang/rustlings/pull/2438" }] };
+  assert.ok(!profileFindings(linked).some((f) => f.text.startsWith("A maintainer said in review")));
 
   // A written ban outranks a remark in review.
   p.aiPolicy = { ...p.aiPolicy, stance: "banned", source: "CONTRIBUTING.md", evidence: "No AI." };

@@ -125,6 +125,10 @@ test("listOpenIssues: reads open PRs past the newest 100, and a comment linking 
     { ...issue(2505, "", ""), title: "How can I become a member of the @urfave/cli team?" },
     // uutils #15983: asking for it is a claim, not yet granted.
     issue(15983, "t", "Hi, I'm interested in working on this issue as my first Rust contribution."),
+    // marshmallow #3068: offering or asking to open the PR claims it; asking whether one is wanted doesn't.
+    issue(3068, "t", "If that sounds reasonable, I'd be happy to open a PR."),
+    issue(3069, "t", "Would you accept a documentation clarification, and may I open a PR for it?"),
+    issue(3070, "t", "Would you be open to a PR that changes this?"),
   ] } } } };
   // 100 unrelated PRs on page 1; page 2 has one naming #3738, and is short, so page 3 isn't read.
   const pages: Record<string, unknown> = {
@@ -144,7 +148,8 @@ test("listOpenIssues: reads open PRs past the newest 100, and a comment linking 
     [8427, "a patch is posted in a comment by @w"], [8428, null], [2628, "the issue includes a patch"],
     [11215, 'claimed by @w: "I opened python-poetry/poetry-core#999"'], [11216, null],
     [1589, "the issue includes a patch"], [1590, 'claimed by @w: "and have a small fix"'], [1591, null], [1592, `claimed by @w: "I'll take this"`], [284, null], [2953, null], [1620, null], [1621, null], [2505, null],
-    [15983, `claimed by @w: "I'm interested in working on this"`]]);
+    [15983, `claimed by @w: "I'm interested in working on this"`],
+    [3068, `claimed by @w: "I'd be happy to open a PR"`], [3069, `claimed by @w: "may I open a PR"`], [3070, null]]);
   assert.deepEqual(seen.filter((s) => s.includes("/pulls?")).map((s) => new URL(`https://x${s}`).searchParams.get("page")), ["1", "2"]);
   assert.match(list.issues.find((i) => i.number === 284)?.notReady ?? "", /^Pinned by the maintainers: an announcement or tracker, not a task\./);
   assert.equal(list.issues.find((i) => i.number === 2953)?.notReady, "Opened by a bot (@renovate): an automated dashboard or report, not a task a person asked for.");

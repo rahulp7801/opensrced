@@ -119,7 +119,8 @@ const DIRECTIVE_PATTERNS = [
 function paragraphAround(text: string, index: number, matchLength: number): string {
   let start = 0;
   let end = text.length;
-  for (const m of text.matchAll(/\n[ \t]*\n/g)) {
+  // A list item is its own paragraph (commander.js's AI_POLICY.md: one rule per bullet, no blank lines between).
+  for (const m of text.matchAll(/\n[ \t]*\n|\n(?=[ \t]*(?:[-*+]|\d+[.)])[ \t])/g)) {
     if (m.index >= index) { end = m.index; break; }
     start = m.index + m[0].length;
   }

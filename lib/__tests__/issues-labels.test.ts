@@ -50,3 +50,11 @@ test("detectResolved: an open issue a comment says is fixed on the default branc
     assert.equal(said(body), null, body);
   }
 });
+
+// commander.js #2603: "pending release" means fixed and waiting to ship, not waiting for triage.
+for (const label of ["pending release", "pending-release", "awaiting release", "awaiting-release"]) {
+  test(`"${label}" reads as fixed already, not as untriaged`, () => {
+    assert.equal(notReadyLabel([label]), null);
+    assert.equal(detectResolved("t", "", [label])?.reason, `label "${label}" suggests resolved`);
+  });
+}

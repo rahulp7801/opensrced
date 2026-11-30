@@ -123,6 +123,11 @@ test("listOpenIssues: reads open PRs past the newest 100, and a comment linking 
     { ...issue(1620, "", ""), title: "Looking to Contribute - What Should I Work On?" },
     { ...issue(1621, "", ""), title: "Contributing guide links to a dead page" },
     { ...issue(2505, "", ""), title: "How can I become a member of the @urfave/cli team?" },
+    // nushell #19695, pluggy #628: a title that says it tracks other work; one that only mentions tracking doesn't.
+    { ...issue(19695, "", ""), title: "Tracking: migration from `$env.PROMPT_*` to `$env.config.prompt`" },
+    { ...issue(628, "", ""), title: "Tracking issue for 3.14 support" },
+    { ...issue(629, "", ""), title: "[Meta] Docs overhaul" },
+    { ...issue(630, "", ""), title: "Mouse tracking breaks after resize" },
     // uutils #15983: asking for it is a claim, not yet granted.
     issue(15983, "t", "Hi, I'm interested in working on this issue as my first Rust contribution."),
     // marshmallow #3068: offering or asking to open the PR claims it; asking whether one is wanted doesn't.
@@ -147,13 +152,15 @@ test("listOpenIssues: reads open PRs past the newest 100, and a comment linking 
     [7038, "open PR #3746"], [7039, null], [888, 'the issue says "I have a draft ready"'], [889, null],
     [8427, "a patch is posted in a comment by @w"], [8428, null], [2628, "the issue includes a patch"],
     [11215, 'claimed by @w: "I opened python-poetry/poetry-core#999"'], [11216, null],
-    [1589, "the issue includes a patch"], [1590, 'claimed by @w: "and have a small fix"'], [1591, null], [1592, `claimed by @w: "I'll take this"`], [284, null], [2953, null], [1620, null], [1621, null], [2505, null],
+    [1589, "the issue includes a patch"], [1590, 'claimed by @w: "and have a small fix"'], [1591, null], [1592, `claimed by @w: "I'll take this"`], [284, null], [2953, null], [1620, null], [1621, null], [2505, null], [19695, null], [628, null], [629, null], [630, null],
     [15983, `claimed by @w: "I'm interested in working on this"`],
     [3068, `claimed by @w: "I'd be happy to open a PR"`], [3069, `claimed by @w: "may I open a PR"`], [3070, null]]);
   assert.deepEqual(seen.filter((s) => s.includes("/pulls?")).map((s) => new URL(`https://x${s}`).searchParams.get("page")), ["1", "2"]);
   assert.match(list.issues.find((i) => i.number === 284)?.notReady ?? "", /^Pinned by the maintainers: an announcement or tracker, not a task\./);
   assert.equal(list.issues.find((i) => i.number === 2953)?.notReady, "Opened by a bot (@renovate): an automated dashboard or report, not a task a person asked for.");
   for (const n of [1620, 2505]) assert.equal(list.issues.find((i) => i.number === n)?.notReady, "Someone asking what to work on or how to join, not a task.");
+  for (const n of [19695, 628, 629]) assert.equal(list.issues.find((i) => i.number === n)?.notReady, "A tracking issue: the work is split into other issues.", String(n));
+  assert.equal(list.issues.find((i) => i.number === 630)?.notReady, null);
   assert.equal(list.issues.find((i) => i.number === 1621)?.notReady, null);
   assert.equal(list.issues.find((i) => i.number === 3738)?.notReady, null, "an unpinned issue isn't affected");
 });

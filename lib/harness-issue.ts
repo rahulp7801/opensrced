@@ -156,6 +156,9 @@ const PATCH = /^```(?:diff|patch)\b|^--- a\/.*\n\+\+\+ b\/|github\.com\/[\w.-]+\
 /** A newcomer asking for something to do or how to join, not a task (attrs #1620: "Looking to Contribute - What
  *  Should I Work On?"; urfave/cli #2505: "How can I become a member of the @urfave/cli team?"). */
 const ASKING_FOR_WORK = /\b(?:looking|want(?:ing)?|like) to contribute\b|\bwhat (?:should|can) I work on\b|\bbecome an? (?:member|maintainer|collaborator)\b/i;
+/** A title that says it tracks other work, as a "tracking issue" label does (nushell #19695: "Tracking: migration
+ *  from …"; pluggy #628: "Tracking issue for 3.14 support"; "[Meta] …", "Umbrella: …"). */
+const TRACKING_TITLE = /^\s*(?:\[\s*(?:tracking|meta|umbrella|epic)\s*\]|(?:tracking|meta|umbrella|epic)\s*:)|\btracking issue\b/i;
 
 type IssueNode = {
   number: number; title: string; url: string; body: string | null; createdAt: string; isPinned?: boolean; author?: { login: string; __typename?: string } | null;
@@ -244,6 +247,7 @@ export async function listOpenIssues(repoInput: string, token = process.env.OPEN
       notReady: i.isPinned ? "Pinned by the maintainers: an announcement or tracker, not a task."
         : i.author && isBotAuthor(i.author) ? `Opened by a bot (@${i.author.login}): an automated dashboard or report, not a task a person asked for.`
         : ASKING_FOR_WORK.test(i.title) ? "Someone asking what to work on or how to join, not a task."
+        : TRACKING_TITLE.test(i.title) ? "A tracking issue: the work is split into other issues."
         : notReadyLabel(labels.map((l) => l.toLowerCase())),
     };
   });

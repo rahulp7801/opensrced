@@ -73,12 +73,17 @@ test("listOpenIssues: the newest open issues, each taken by an assignee or an op
       { number: 4254, title: "fix: lazy lines", body: "See https://github.com/markedjs/marked/issues/4253 and #42" },
       { number: 4260, title: "also lazy (#4253)", body: null },
       { number: 9, title: "mentions #40 and #4253x", body: "" },
+      // rich #3510: a Dependabot bump quoting another project's release notes doesn't take #4273 or #4;
+      // a link to another repository's issue, or "other/repo#4", doesn't either; "markedjs/marked#4" does.
+      { number: 3510, title: "Bump black", body: '(<a href="https://github.com/psf/black/issues/4273">#4273</a>)', user: { login: "dependabot[bot]", type: "Bot" } },
+      { number: 11, title: "upstream", body: "Like https://github.com/psf/black/issues/4 and psf/black#4", user: { login: "dev", type: "User" } },
+      { number: 12, title: "fix", body: "Fixes markedjs/marked#5368" },
     ],
   });
   const list = await listOpenIssues("markedjs/marked", "t", fake);
   assert.equal(list.repo, "markedjs/marked");
   assert.equal(list.archived, false);
-  assert.deepEqual(list.issues.map((i) => [i.number, i.taken]), [[4273, "open PR #4274"], [4253, "open PR #4254, #4260"], [42, "assigned to @uzi"], [4, null], [5368, null],
+  assert.deepEqual(list.issues.map((i) => [i.number, i.taken]), [[4273, "open PR #4274"], [4253, "open PR #4254, #4260"], [42, "assigned to @uzi"], [4, null], [5368, "open PR #12"],
     [3260, `claimed by @fs: "I'll take this"`], [3255, 'the issue says "Ready fix branch"'], [3793, null]]);
   assert.deepEqual([list.issues[0]!.labels, list.issues[0]!.opened, list.issues[1]!.labels, list.issues[1]!.comments, list.issues[3]!.url], [["perf"], "2026-11-22", ["bug", "Pending Triage"], 2, "https://github.com/markedjs/marked/issues/4"]);
   assert.deepEqual(list.issues.map((i) => i.resolved), [null, null, null, null, 'comment by @v says "this is fixed"', null, null, null]);
@@ -226,6 +231,8 @@ test("open pull requests in the repo that name the issue come back, newest first
     "/search/issues": { items: [
       pr(233, "Fixes #177.", "Richienb"), pr(230, "Bumps x from 1.177 to 1.178"), pr(229, "Part of #1770"),
       pr(224, "See https://github.com/sindresorhus/p-queue/issues/177", "Richienb"), { number: 9, title: "issue #177", body: "" },
+      // rich #3510: a bot's bump, and a link to another repository's #177, don't name it.
+      pr(220, "Fixes #177 upstream", "dependabot[bot]"), pr(219, "Like https://github.com/other/lib/issues/177"),
     ] },
     "/repos/sindresorhus/p-queue/pulls": [pr(240, "Handles the timeout case", "quiet"), pr(233, "Fixes #177.", "Richienb")],
   });

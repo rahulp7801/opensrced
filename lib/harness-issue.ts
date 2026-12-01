@@ -83,7 +83,17 @@ async function recentMergers(client: ReturnType<typeof gh>, owner: string, name:
   }
 }
 
-type SearchItem = { number?: number; title?: string; body?: string | null; html_url?: string; user?: { login?: string } | null; pull_request?: unknown };
+type SearchItem = { number?: number; title?: string; body?: string | null; html_url?: string; user?: { login?: string; type?: string } | null; pull_request?: unknown };
+
+/** Where a PR's title or description names one of owner/name's issues: "#N" (not "other/repo#N"), or a link to
+ *  it; group 1 or 2 is the number. A link to another repository's issue isn't one (rich: a Dependabot bump quoting
+ *  black's release notes, "…/psf/black/issues/4270", took rich #4270). Exported for tests. */
+export function issueRefs(owner: string, name: string): RegExp {
+  const repo = `${owner}/${name}`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:(?<![\\w.-])${repo}|(?<![\\w/&]))#(\\d+)(?!\\w)|github\\.com/${repo}/issues/(\\d+)(?!\\d)`, "gi");
+}
+/** A PR a bot opened (a dependency bump): it doesn't take an issue, even when its quoted release notes number one. */
+const botPull = (user?: { login?: string; type?: string } | null) => !!user?.login && isBotAuthor({ login: user.login, __typename: user.type });
 
 /** Open pull requests in owner/name whose title or description references the issue
  *  (#N or …/issues/N), newest first. Search, not the issue's timeline: the server's
@@ -97,9 +107,8 @@ async function openPullsReferencing(client: ReturnType<typeof gh>, owner: string
   } catch {
     return null; // Shown as "couldn't check", never as "none".
   }
-  // GitHub links "#12" but not "#12x": a reference ends at a non-word character.
-  const names = new RegExp(`(?:#|/issues/)${number}(?!\\w)`);
-  return items.flatMap((pr) => pr.pull_request && pr.number && names.test(`${pr.title ?? ""}\n${pr.body ?? ""}`)
+  const names = (pr: SearchItem) => [...`${pr.title ?? ""}\n${pr.body ?? ""}`.matchAll(issueRefs(owner, name))].some((m) => Number(m[1] ?? m[2]) === number);
+  return items.flatMap((pr) => pr.pull_request && pr.number && !botPull(pr.user) && names(pr)
     ? [{ number: pr.number, title: pr.title ?? "", author: pr.user?.login ?? "ghost", url: pr.html_url ?? "" }]
     : []);
 }
@@ -215,7 +224,7 @@ export async function listOpenIssues(repoInput: string, token = process.env.OPEN
   }
   if (!repo) throw await confirmMissing(new Error(`GitHub didn't return ${owner}/${name}'s issues.`));
   if (!repo.hasIssuesEnabled) throw issuesOff;
-  const pulls: Array<{ number: number; title?: string; body?: string | null }> = [];
+  const pulls: Array<{ number: number; title?: string; body?: string | null; user?: { login?: string; type?: string } | null }> = [];
   for (let page = 1; page <= OPEN_PULLS_PAGES; page++) {
     const batch = (await client.request("GET /repos/{owner}/{repo}/pulls", { owner, repo: name, state: "open", sort: "created", direction: "desc", per_page: 100, page })).data as typeof pulls;
     pulls.push(...batch);
@@ -223,8 +232,8 @@ export async function listOpenIssues(repoInput: string, token = process.env.OPEN
   }
   const naming = new Map<number, number[]>();
   const add = (issue: number, pr: number) => { if (!naming.get(issue)?.includes(pr)) naming.set(issue, [...(naming.get(issue) ?? []), pr]); };
-  for (const pr of pulls) {
-    for (const m of `${pr.title ?? ""}\n${pr.body ?? ""}`.matchAll(/(?:#|\/issues\/)(\d+)(?!\w)/g)) add(Number(m[1]), pr.number);
+  for (const pr of pulls.filter((p) => !botPull(p.user))) {
+    for (const m of `${pr.title ?? ""}\n${pr.body ?? ""}`.matchAll(issueRefs(owner, name))) add(Number(m[1] ?? m[2]), pr.number);
   }
   // The issue or a newest comment naming one of this repository's open PRs, by link or as "#N" (fastify #7038:
   // "#6957 (approved, not yet merged) fixes this"). A closed PR, or an issue number, isn't taking it.

@@ -156,6 +156,9 @@ test("listOpenIssues: reads open PRs past the newest 100, and a comment linking 
     // werkzeug #3285: a maintainer calling the issue AI slop; anyone else saying so, or a maintainer talking about AI code, doesn't count.
     { ...issue(3285, "t", ""), comments: { totalCount: 1, nodes: [{ body: "@Wisernage your AI slop is not welcome here. https://palletsprojects.com/contributing/llm-ai", author: { login: "ThiefMaster" }, authorAssociation: "MEMBER", createdAt: "2026-09-24T00:00:00Z" }] } },
     issue(3286, "t", "This looks AI-generated to me."),
+    // sqlalchemy #13802: a user account named "-bot" files a real bug; a self-hosted Renovate user's dashboard is still a dashboard.
+    { ...issue(13802, "t", ""), author: { login: "sqlalchemy-bot", __typename: "User" } },
+    { ...issue(2954, "t", ""), title: "Dependency Dashboard", author: { login: "renovate-bot", __typename: "User" } },
     { ...issue(3287, "t", ""), comments: { totalCount: 1, nodes: [{ body: "Thanks. Is the AI-generated code warning still planned?", author: { login: "m" }, authorAssociation: "OWNER", createdAt: "2026-09-24T00:00:00Z" }] } },
   ] } } } };
   // 100 unrelated PRs on page 1; page 2 has one naming #3738, and is short, so page 3 isn't read.
@@ -179,7 +182,9 @@ test("listOpenIssues: reads open PRs past the newest 100, and a comment linking 
     [15983, `claimed by @w: "I'm interested in working on this"`],
     [3068, `claimed by @w: "I'd be happy to open a PR"`], [3069, `claimed by @w: "may I open a PR"`], [3070, null],
     [6146, `offered to @hoodmane by @w: "@hoodmane would you like to open a PR"`], [6147, `offered to @someone by @w: "@someone feel free to send a PR"`], [6148, null],
-    [3793, "the issue links a fix branch: github.com/Lushiyao5/bat/tree/fix/allow-header-order"], [3794, null], [3795, `claimed by @w: "I would like to work on this"`], [3285, null], [3286, null], [3287, null]]);
+    [3793, "the issue links a fix branch: github.com/Lushiyao5/bat/tree/fix/allow-header-order"], [3794, null], [3795, `claimed by @w: "I would like to work on this"`], [3285, null], [3286, null], [13802, null], [2954, null], [3287, null]]);
+  assert.equal(list.issues.find((i) => i.number === 13802)?.notReady, null);
+  assert.equal(list.issues.find((i) => i.number === 2954)?.notReady, "Opened by a bot (@renovate-bot): an automated dashboard or report, not a task a person asked for.");
   assert.equal(list.issues.find((i) => i.number === 3285)?.notReady, 'A maintainer called it AI-generated (@ThiefMaster: "@Wisernage your AI slop is not welcome here.").');
   for (const n of [3286, 3287]) assert.equal(list.issues.find((i) => i.number === n)?.notReady, null, String(n));
   assert.deepEqual(seen.filter((s) => s.includes("/pulls?")).map((s) => new URL(`https://x${s}`).searchParams.get("page")), ["1", "2"]);

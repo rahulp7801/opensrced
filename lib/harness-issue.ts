@@ -287,7 +287,8 @@ export async function listOpenIssues(repoInput: string, token = process.env.OPEN
       // Pinned: an announcement, roadmap or tracker, not a task (immer's "Who is using immer?", typer's "Roadmap").
       // A bot's issue is a dashboard or report (marshmallow #2953, Renovate's "Dependency Dashboard").
       notReady: i.isPinned ? "Pinned by the maintainers: an announcement or tracker, not a task."
-        : i.author && isBotAuthor(i.author) ? `Opened by a bot (@${i.author.login}): an automated dashboard or report, not a task a person asked for.`
+        // A GitHub App, or a dashboard by any name; not a user account named "-bot" that files people's bugs (sqlalchemy-bot).
+        : i.author && (i.author.__typename === "Bot" || /\bdependency dashboard\b/i.test(i.title)) ? `Opened by a bot (@${i.author.login}): an automated dashboard or report, not a task a person asked for.`
         : callout ? `A maintainer called it AI-generated (@${callout.author?.login ?? "ghost"}: "${calloutSentence}").`
         : ASKING_FOR_WORK.test(i.title) ? "Someone asking what to work on or how to join, not a task."
         : TRACKING_TITLE.test(i.title) ? "A tracking issue: the work is split into other issues."

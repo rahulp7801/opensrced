@@ -64,6 +64,8 @@ const NOT_READY_LABELS: Array<[RegExp, string]> = [
   [/\b(wontfix|won't fix|duplicate|invalid|spam|not[\s_-]*a[\s_-]*bug|wrong[\s_-]*project|needs[\s_-]*(standard|pep))\b/, "Labeled as non-actionable."],
   [/\btracking[\s_-]*issue\b|^tracker$/, "A tracking issue: the work is split into other issues."],
   [/^((type|kind|issue)[\s/:_-]*)?(question|support|troubleshooting)$/, "Labeled a question: there may be nothing to fix."],
+  // sqlalchemy: "NO pull requests please".
+  [/\bno[\s_-]*(pull[\s_-]*requests?|prs?)\b|\bnot[\s_-]*accepting[\s_-]*(pull[\s_-]*requests?|prs?|contributions)\b/, "Labeled as not taking pull requests: the maintainers will do this one."],
 ];
 
 /** Why an issue's labels say it isn't ready, or null. Exported for tests. */

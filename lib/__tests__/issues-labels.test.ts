@@ -10,6 +10,8 @@ const notReady: Array<[string, RegExp]> = [
   ["please add a complete reproduction", /information/], ["*not-reproducible", /information/], ["awaiting author response", /information/],
   ["needs discussion", /discussed/], ["54 - needs decision", /discussed/], ["under-discussion", /discussed/], ["type: discussion", /discussed/], ["s-waiting-on-design", /discussed/], ["discuss", /discussed/], ["needs design", /discussed/],
   ["blocked", /Blocked/], ["wontfix", /non-actionable/], ["duplicate", /non-actionable/], ["invalid", /non-actionable/],
+  // svelte's bug template labels every new report "triage: bug".
+  ["triage: bug", /triage/], ["triage/feature", /triage/],
   ["no pull requests please", /not taking pull requests/], ["no-pr", /not taking pull requests/], ["not accepting contributions", /not taking pull requests/],
 ];
 for (const [label, reason] of notReady) {
@@ -17,7 +19,7 @@ for (const [label, reason] of notReady) {
 }
 
 test("labels that mean ready, or are about pull requests, pass", () => {
-  for (const label of ["triaged", "ai-triaged", "needs tests", "needs backport to 3.13", "awaiting review", "good first issue", "bug", "54 - needs work", "56 - needs release note.", "s-waiting-on-mentor", "e-easy", "questionable output", "investigated", "supported", "kind/bug", "status/accepted", "proposal-accepted", "proposal accepted", "tracking-pr", "pr welcome", "prs welcome", "has pr", ""]) {
+  for (const label of ["triaged", "ai-triaged", "needs tests", "needs backport to 3.13", "awaiting review", "good first issue", "bug", "54 - needs work", "56 - needs release note.", "s-waiting-on-mentor", "e-easy", "questionable output", "investigated", "supported", "kind/bug", "status/accepted", "proposal-accepted", "proposal accepted", "tracking-pr", "pr welcome", "prs welcome", "has pr", "triage-bot-done", "triaged: bug", ""]) {
     assert.equal(notReadyLabel([label]), null, label);
   }
   assert.equal(notReadyLabel([]), null);

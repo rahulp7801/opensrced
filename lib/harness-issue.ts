@@ -50,6 +50,10 @@ export async function readIssueThread(repoInput: string, numberInput: unknown, t
     throw error;
   }
   if (issue.pull_request) throw new IssueThreadError(422, `#${number} is a pull request, not an issue.`);
+  // A moved repository answers at its old name, but search doesn't (encode/starlette, now Kludex/starlette:
+  // "cannot be searched"), and its PRs link the new one: go on under the name GitHub gives the issue.
+  const moved = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/\d+$/.exec(issue.html_url ?? "");
+  if (moved) [owner, name] = [moved[1], moved[2]];
   const total = issue.comments ?? 0;
   // The newest COMMENTS_MAX: where an issue stands is in its latest replies.
   const page = Math.max(1, Math.ceil(total / COMMENTS_MAX));
@@ -139,7 +143,7 @@ export type IssueList = { repo: string; issues: ListedIssue[]; archived?: boolea
 
 /** Someone saying they're on it. Where only collaborators can open PRs (uvicorn, starlette), a claim or a
  *  ready branch in the issue is all there is. ponytail: first-person phrases only; a claim gone stale still counts. */
-const CLAIM = /\b(?:(?:i'?ll|i\s+will|i'?d\s+like\s+to|let\s+me)\s+(?:take|work\s+on|pick\s+up|tackle|grab)\s+(?:this|it)\b|(?:i'?m|i\s+am)\s+interested\s+in\s+(?:working\s+on|taking|picking\s+up|fixing)\s+(?:this|it)\b|(?:i'?m|i\s+am|we'?re|we\s+are|our\s+team\s+is)\s+(?:already\s+)?working\s+on\s+(?:this|it|a\s+fix)\b|(?:ready|my)\s+fix\s+branch\b|(?:i'?ll|i\s+will)\s+open\s+a\s+(?:pr|pull\s+request)\b|(?:i'?d\s+be|i'?m|i\s+am)\s+happy\s+to\s+(?:open|submit|send|raise)\s+a\s+(?:pr|pull\s+request)\b|(?:may|can|could)\s+i\s+(?:open|submit|send|raise)\s+a\s+(?:pr|pull\s+request)\b|opening\s+a\s+(?:pr|pull\s+request)\b|(?:(?:i|and)\s+have|i'?ve\s+got)\s+(?:a\s+)?(?:(?:small|simple|quick|working|tested|local)\s+)?(?:fix|patch|branch)\b(?!\s+(?:idea|suggestion|proposal|in\s+mind))|(?:i\s+have|i'?ve\s+got)\s+a\s+draft\b(?:\s+\w+){0,2}\s+ready\b|i(?:'ve|\s+have)?\s+(?:just\s+)?(?:opened|submitted|created|raised|sent)\s+(?:a\s+(?:pr|pull\s+request|fix)\b|[\w.-]+\/[\w.-]+#\d+|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+))/i;
+const CLAIM = /\b(?:(?:i'?ll|i\s+will|i'?d\s+like\s+to|i\s+would\s+like\s+to|let\s+me)\s+(?:take|work\s+on|pick\s+up|tackle|grab)\s+(?:this|it)\b|(?:i'?m|i\s+am)\s+interested\s+in\s+(?:working\s+on|taking|picking\s+up|fixing)\s+(?:this|it)\b|(?:i'?m|i\s+am|we'?re|we\s+are|our\s+team\s+is)\s+(?:already\s+)?working\s+on\s+(?:this|it|a\s+fix)\b|(?:ready|my)\s+fix\s+branch\b|(?:i'?ll|i\s+will)\s+open\s+a\s+(?:pr|pull\s+request)\b|(?:i'?d\s+be|i'?m|i\s+am)\s+happy\s+to\s+(?:open|submit|send|raise)\s+a\s+(?:pr|pull\s+request)\b|(?:may|can|could)\s+i\s+(?:open|submit|send|raise)\s+a\s+(?:pr|pull\s+request)\b|opening\s+a\s+(?:pr|pull\s+request)\b|(?:(?:i|and)\s+have|i'?ve\s+got)\s+(?:a\s+)?(?:(?:small|simple|quick|working|tested|local)\s+)?(?:fix|patch|branch)\b(?!\s+(?:idea|suggestion|proposal|in\s+mind))|(?:i\s+have|i'?ve\s+got)\s+a\s+draft\b(?:\s+\w+){0,2}\s+ready\b|i(?:'ve|\s+have)?\s+(?:just\s+)?(?:opened|submitted|created|raised|sent)\s+(?:a\s+(?:pr|pull\s+request|fix)\b|[\w.-]+\/[\w.-]+#\d+|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+))/i;
 
 /** Someone asked by name to open the PR (flask #6146, the maintainer: "@hoodmane would you like to open a PR and
  *  pass on our donation link?"): it's theirs to take. "Would anyone like to …" names nobody, so it isn't. */
@@ -148,17 +152,25 @@ const OFFER = /@([\w-]+)\b[^.?!\n]{0,40}?\b(?:(?:would|do|could)\s+you\s+(?:like
 /** Curly apostrophes ("I’ll take this", typed on a phone) read as straight ones. */
 const straight = (s: string) => s.replace(/[’‘]/g, "'");
 
-function claimIn(i: IssueNode): string | null {
+/** A link to a branch on someone's fork of owner/name (starlette #3793: "A ready branch with the fix plus a
+ *  regression test: https://github.com/Lushiyao5/starlette/tree/fix/allow-header-order-20261115"): the fix exists. */
+const forkBranch = (owner: string, name: string) =>
+  new RegExp(`github\\.com/(?!${owner.replace(/\./g, "\\.")}/)[\\w.-]+/${name.replace(/\./g, "\\.")}/tree/[^\\s)\\]>]+`, "i");
+
+function claimIn(i: IssueNode, fork: RegExp): string | null {
   const m = CLAIM.exec(straight(i.body ?? ""));
   if (m) return `the issue says "${m[0]}"`;
   // yargs #2628: the report brings its own diff (and test results).
   if (PATCH.test(i.body ?? "")) return "the issue includes a patch";
+  const branch = fork.exec(i.body ?? "");
+  if (branch) return `the issue links a fix branch: ${branch[0]}`;
   for (const c of [...i.comments.nodes].reverse()) {
     const hit = CLAIM.exec(straight(c.body));
     if (hit) return `claimed by @${c.author?.login ?? "ghost"}: "${hit[0]}"`;
     const offer = OFFER.exec(straight(c.body));
     if (offer) return `offered to @${offer[1]} by @${c.author?.login ?? "ghost"}: "${offer[0]}"`;
     if (PATCH.test(c.body)) return `a patch is posted in a comment by @${c.author?.login ?? "ghost"}`;
+    if (fork.test(c.body)) return `a fix branch is linked in a comment by @${c.author?.login ?? "ghost"}`;
   }
   return null;
 }
@@ -207,10 +219,10 @@ export async function listOpenIssues(repoInput: string, token = process.env.OPEN
     }
     return cause instanceof Error ? cause : new Error(String(cause));
   };
-  let repo: { hasIssuesEnabled: boolean; isArchived?: boolean; issues: { nodes: IssueNode[] } } | null;
+  let repo: { hasIssuesEnabled: boolean; isArchived?: boolean; nameWithOwner?: string; issues: { nodes: IssueNode[] } } | null;
   try {
     repo = (await client.graphql<{ repository: typeof repo }>(
-      `query OpenIssues($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { hasIssuesEnabled isArchived
+      `query OpenIssues($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { hasIssuesEnabled isArchived nameWithOwner
         issues(first: $n, states: OPEN, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { number title url body createdAt isPinned author { login __typename }
           labels(first: 20) { nodes { name } } assignees(first: 5) { nodes { login } }
           comments(last: 5) { totalCount nodes { body author { login } authorAssociation createdAt } } } } } }`,
@@ -224,6 +236,8 @@ export async function listOpenIssues(repoInput: string, token = process.env.OPEN
   }
   if (!repo) throw await confirmMissing(new Error(`GitHub didn't return ${owner}/${name}'s issues.`));
   if (!repo.hasIssuesEnabled) throw issuesOff;
+  // A moved repository (encode/starlette → Kludex/starlette): its PRs and comments link the new name.
+  if (repo.nameWithOwner?.includes("/")) [owner, name] = repo.nameWithOwner.split("/") as [string, string];
   const pulls: Array<{ number: number; title?: string; body?: string | null; user?: { login?: string; type?: string } | null }> = [];
   for (let page = 1; page <= OPEN_PULLS_PAGES; page++) {
     const batch = (await client.request("GET /repos/{owner}/{repo}/pulls", { owner, repo: name, state: "open", sort: "created", direction: "desc", per_page: 100, page })).data as typeof pulls;
@@ -239,6 +253,7 @@ export async function listOpenIssues(repoInput: string, token = process.env.OPEN
   // "#6957 (approved, not yet merged) fixes this"). A closed PR, or an issue number, isn't taking it.
   // ponytail: an open PR named in passing ("unlike #6957") counts too; read_issue shows the comment.
   const open = new Set(pulls.map((p) => p.number));
+  const fork = forkBranch(owner, name);
   const prLink = new RegExp(`github\\.com/${`${owner}/${name}`.replace(/\./g, "\\.")}/pull/(\\d+)(?!\\d)|(?<![\\w/&])#(\\d+)(?!\\w)`, "gi");
   for (const i of repo.issues.nodes) {
     for (const text of [i.body ?? "", ...i.comments.nodes.map((c) => c.body)]) {
@@ -251,7 +266,7 @@ export async function listOpenIssues(repoInput: string, token = process.env.OPEN
   const issues = repo.issues.nodes.map((i) => {
     const assignees = i.assignees.nodes.map((a) => `@${a.login}`);
     const prs = naming.get(i.number) ?? [];
-    const claim = claimIn(i);
+    const claim = claimIn(i, fork);
     const taken = assignees.length ? `assigned to ${assignees.join(", ")}` : prs.length ? `open PR ${prs.map((n) => `#${n}`).join(", ")}` : claim;
     const labels = i.labels.nodes.map((l) => l.name);
     return {

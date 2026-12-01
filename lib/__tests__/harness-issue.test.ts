@@ -144,6 +144,10 @@ test("listOpenIssues: reads open PRs past the newest 100, and a comment linking 
     issue(6146, "t", "@hoodmane would you like to open a PR and pass on our donation link?"),
     issue(6147, "t", "@someone feel free to send a PR for this."),
     issue(6148, "t", "Would anyone like to open a PR for this?"),
+    // starlette #3793: a branch on a fork is a fix that exists; a link into the repo's own tree isn't.
+    issue(3793, "A ready branch with the fix plus a regression test:\n\nhttps://github.com/Lushiyao5/bat/tree/fix/allow-header-order", ""),
+    issue(3794, "See https://github.com/sharkdp/bat/tree/master/src for the code.", ""),
+    issue(3795, "t", "Hi @Kludex, I would like to work on this if this issue is available."),
   ] } } } };
   // 100 unrelated PRs on page 1; page 2 has one naming #3738, and is short, so page 3 isn't read.
   const pages: Record<string, unknown> = {
@@ -165,7 +169,8 @@ test("listOpenIssues: reads open PRs past the newest 100, and a comment linking 
     [1589, "the issue includes a patch"], [1590, 'claimed by @w: "and have a small fix"'], [1591, null], [1592, `claimed by @w: "I'll take this"`], [284, null], [2953, null], [1620, null], [1621, null], [2505, null], [19695, null], [628, null], [629, null], [2834, null], [630, null],
     [15983, `claimed by @w: "I'm interested in working on this"`],
     [3068, `claimed by @w: "I'd be happy to open a PR"`], [3069, `claimed by @w: "may I open a PR"`], [3070, null],
-    [6146, `offered to @hoodmane by @w: "@hoodmane would you like to open a PR"`], [6147, `offered to @someone by @w: "@someone feel free to send a PR"`], [6148, null]]);
+    [6146, `offered to @hoodmane by @w: "@hoodmane would you like to open a PR"`], [6147, `offered to @someone by @w: "@someone feel free to send a PR"`], [6148, null],
+    [3793, "the issue links a fix branch: github.com/Lushiyao5/bat/tree/fix/allow-header-order"], [3794, null], [3795, `claimed by @w: "I would like to work on this"`]]);
   assert.deepEqual(seen.filter((s) => s.includes("/pulls?")).map((s) => new URL(`https://x${s}`).searchParams.get("page")), ["1", "2"]);
   assert.match(list.issues.find((i) => i.number === 284)?.notReady ?? "", /^Pinned by the maintainers: an announcement or tracker, not a task\./);
   assert.equal(list.issues.find((i) => i.number === 2953)?.notReady, "Opened by a bot (@renovate): an automated dashboard or report, not a task a person asked for.");
@@ -245,4 +250,17 @@ test("open pull requests in the repo that name the issue come back, newest first
   const { fake: noSearch } = github({ "/repos/a/b/issues/7": { title: "t", body: "", state: "open", comments: 0 } });
   const unread = await readIssueThread("a/b", 7, "ghp_test", noSearch);
   assert.deepEqual([unread.open_prs, unread.other_prs], [null, null], "couldn't check: null, not an empty list");
+});
+
+test("a moved repository is searched under the name GitHub gives the issue (encode/starlette is now Kludex/starlette)", async () => {
+  const { fake, seen } = github({
+    "/repos/encode/starlette/issues/3793": { title: "t", body: "", state: "open", comments: 0, html_url: "https://github.com/Kludex/starlette/issues/3793" },
+    "/search/issues": { items: [{ number: 3800, title: "Sort Allow", body: "Fixes https://github.com/Kludex/starlette/issues/3793", html_url: "https://github.com/Kludex/starlette/pull/3800", user: { login: "dev" }, pull_request: {} }] },
+    "/repos/Kludex/starlette/pulls": [],
+  });
+  const t = await readIssueThread("encode/starlette", 3793, "ghp_test", fake);
+  assert.equal(t.repo, "Kludex/starlette");
+  assert.deepEqual(t.open_prs?.map((p) => p.number), [3800], "its PRs link the new name");
+  assert.equal(new URL(`https://x${seen.find((s) => s.startsWith("/search/issues"))}`).searchParams.get("q"), "repo:Kludex/starlette is:pr is:open 3793");
+  assert.ok(seen.some((s) => s.startsWith("/repos/Kludex/starlette/pulls?")));
 });

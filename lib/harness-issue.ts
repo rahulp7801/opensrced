@@ -189,7 +189,10 @@ const ASKING_FOR_WORK = /\b(?:looking|want(?:ing)?|like) to contribute\b|\bwhat 
 /** A title that says it tracks other work, as a "tracking issue" label does (nushell #19695: "Tracking: migration
  *  from …"; pluggy #628: "Tracking issue for 3.14 support"; click #2834: "Meta Issue for Future Parser Changes";
  *  "[Meta] …", "Umbrella: …"). */
-const TRACKING_TITLE = /^\s*(?:\[\s*(?:tracking|meta|umbrella|epic)\s*\]|(?:tracking|meta|umbrella|epic)\s*:)|\b(?:tracking|meta|umbrella) issue\b/i;
+/** A maintainer calling the issue AI-generated (werkzeug #3285: "your AI slop is not welcome here"). ponytail: "slop"
+ *  or "looks AI-generated" only; a maintainer merely talking about AI-generated code doesn't count. */
+const AI_CALLOUT = /\b(?:ai[- ]|llm[- ])?slop\b|\b(?:looks|is|reads)\s+(?:like\s+)?(?:an?\s+)?(?:ai|llm)[- ](?:generated|written)\b/i;
+const TRACKING_TITLE =/^\s*(?:\[\s*(?:tracking|meta|umbrella|epic)\s*\]|(?:tracking|meta|umbrella|epic)\s*:)|\b(?:tracking|meta|umbrella) issue\b/i;
 
 type IssueNode = {
   number: number; title: string; url: string; body: string | null; createdAt: string; isPinned?: boolean; author?: { login: string; __typename?: string } | null;
@@ -275,6 +278,8 @@ export async function listOpenIssues(repoInput: string, token = process.env.OPEN
     const invite = held && !assignees.length ? [...i.comments.nodes].reverse().find((c) => MAINTAINER_ROLES.has(c.authorAssociation) && TAKEOVER.test(straight(c.body))) : undefined;
     const taken = invite ? `${held}, but @${invite.author?.login ?? "ghost"} invites someone to take it over: "${TAKEOVER.exec(straight(invite.body))?.[0]}"` : held;
     const labels = i.labels.nodes.map((l) => l.name);
+    const callout = i.comments.nodes.find((c) => MAINTAINER_ROLES.has(c.authorAssociation) && AI_CALLOUT.test(straight(c.body)));
+    const calloutSentence = callout && straight(callout.body).split(/(?<=[.!?])\s+/).find((s) => AI_CALLOUT.test(s))?.trim().slice(0, 200);
     return {
       number: i.number, title: i.title, url: i.url, labels, comments: i.comments.totalCount, opened: i.createdAt.slice(0, 10), taken,
       resolved: detectResolved(i.title, i.body ?? "", labels, i.comments.nodes)?.reason ?? null,
@@ -283,6 +288,7 @@ export async function listOpenIssues(repoInput: string, token = process.env.OPEN
       // A bot's issue is a dashboard or report (marshmallow #2953, Renovate's "Dependency Dashboard").
       notReady: i.isPinned ? "Pinned by the maintainers: an announcement or tracker, not a task."
         : i.author && isBotAuthor(i.author) ? `Opened by a bot (@${i.author.login}): an automated dashboard or report, not a task a person asked for.`
+        : callout ? `A maintainer called it AI-generated (@${callout.author?.login ?? "ghost"}: "${calloutSentence}").`
         : ASKING_FOR_WORK.test(i.title) ? "Someone asking what to work on or how to join, not a task."
         : TRACKING_TITLE.test(i.title) ? "A tracking issue: the work is split into other issues."
         : notReadyLabel(labels.map((l) => l.toLowerCase())),

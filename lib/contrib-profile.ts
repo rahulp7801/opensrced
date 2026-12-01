@@ -112,13 +112,16 @@ const DISCLOSE_PATTERNS = [
   new RegExp(String.raw`\b(?:if|when)\s+${AI}\b[^.]{0,200}?\b(?:credit|attribute|acknowledge)\b`, "i"),
   // pytest's PR template: "If AI agents were used, they are credited in `Co-authored-by` commit trailers."
   new RegExp(String.raw`\b${AI}\b[^.\n]{0,60}?\b(?:are|is|be)\s+(?:credited|attributed|acknowledged)\b`, "i"),
+  // vite's PR template: "If you have used AI:\n\n- Read the AI Policy at …\n- Disclose and describe how you have reviewed its code".
+  new RegExp(String.raw`(?<=\b(?:if|when)\s+you\s+(?:have\s+)?(?:used?|rel(?:y|ied)\s+on)\s+(?:an?\s+)?${AI}[^\n]{0,30}:[ \t\r]*\n(?:[ \t\r]*\n|[ \t]*[-*+]\s[^\n]*\n){0,6}[ \t]*[-*+]\s+)(?:disclose|declare|mention|state)\b`, "i"),
 ];
 
 // A project that says AI help is welcome (Pydantic: "We welcome the use of AI when
 // contributing to Pydantic. However, users should certify that they fully understand...").
 const WELCOME_PATTERNS = [
   // Home Assistant: "We support using AI (i.e., LLMs) as tools when contributing".
-  new RegExp(String.raw`\bwe\s+(?:welcome|accept|allow|encourage|support)\s+(?:the\s+use\s+of\s+|using\s+)?${AI}`, "i"),
+  // vite: "We welcome the thoughtful use of AI tools when contributing to Vite".
+  new RegExp(String.raw`\bwe\s+(?:welcome|accept|allow|encourage|support)\s+(?:the\s+(?:\w+\s+)?use\s+of\s+|using\s+)?${AI}`, "i"),
   // pytest: "We welcome contributions from all developers, including those who use AI/LLM tools".
   new RegExp(String.raw`\bwe\s+(?:welcome|accept)\s+contributions\b[^.\n]{0,60}?\b(?:who|that)\s+use\s+${AI}`, "i"),
   new RegExp(String.raw`\b${AI}[- ]?(?:assisted|generated)?\s+(?:contributions?|pull requests?|PRs?|code)\s+(?:are|is)\s+(?:welcome|allowed|accepted|fine|ok(?:ay)?)\b`, "i"),
@@ -147,7 +150,8 @@ const STANCE_RANK: Record<AiStance, number> = { unknown: 0, welcome: 1, disclose
  *  paragraph is a hard wrap (Node's AGENTS.md: "...not permitted to create pull\n requests ... without ongoing
  *  human oversight."), so it doesn't end one. */
 // A heading is a line of its own (pytest: "## Why this is being blocked, not just closed\nYou ticked …").
-const SENTENCE_END = /\.(?:\*{1,2}|_{1,2})?\s|\n[ \t]*\n|\n[ \t]*(?:[-*+]|\d+[.)]|#+)\s|(?<=(?:^|\n)[ \t]*#+[ \t][^\n]*)\n/g;
+// "e.g." and "i.e." don't end one (vite: "how you have reviewed its code, e.g. the thought process …").
+const SENTENCE_END = /(?<!\be\.g|\bi\.e)\.(?:\*{1,2}|_{1,2})?\s|\n[ \t]*\n|\n[ \t]*(?:[-*+]|\d+[.)]|#+)\s|(?<=(?:^|\n)[ \t]*#+[ \t][^\n]*)\n/g;
 
 function sentenceAround(text: string, index: number): string {
   let start = 0;
@@ -157,8 +161,8 @@ function sentenceAround(text: string, index: number): string {
     if (m.index < index) start = m[0].startsWith(".") ? m.index + m[0].length : m.index + 1;
     else { end = m[0].startsWith(".") ? m.index + 1 : m.index; break; }
   }
-  // A checklist item is quoted without its box (pytest's PR template: "- [ ] If AI agents were used, …").
-  return text.slice(start, end).replace(/\s+/g, " ").trim().replace(/^[-*+]\s+\[[ xX]\]\s+/, "").slice(0, 300);
+  // A list item is quoted without its bullet or box (pytest's PR template: "- [ ] If AI agents were used, …").
+  return text.slice(start, end).replace(/\s+/g, " ").trim().replace(/^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "").slice(0, 300);
 }
 
 /** Classify one document's stance on AI contributions. A ban wins over a

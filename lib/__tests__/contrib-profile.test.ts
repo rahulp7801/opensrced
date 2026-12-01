@@ -88,6 +88,12 @@ test("classifyAiPolicy: hard-wrapped policies are read a sentence at a time (Nod
   // A heading ends where its line does.
   assert.equal(classifyAiPolicy("## Why this is being blocked, not just closed\nYou ticked \"If AI agents were used, they are credited in trailers\".").excerpt, "You ticked \"If AI agents were used, they are credited in trailers\".");
   assert.equal(classifyAiPolicy("AI-generated PRs with no meaningful human review are not accepted.").stance, "welcome", "a rule against unsupervised AI");
+  // vite: its guide welcomes "thoughtful" AI use; its PR template's AI checklist asks for disclosure ("e.g." doesn't end the quote).
+  assert.equal(classifyAiPolicy("We welcome the thoughtful use of AI tools when contributing to Vite, but ask all contributors to follow two core principles.").stance, "welcome");
+  const viteTemplate = "<!--\n- Update the documentation if needed.\n\nIf you have used AI:\n\n- Read the AI Policy at https://github.com/vitejs/vite/blob/main/CONTRIBUTING.md#ai-policy.\n- Keep the PR description and discussion concise. Use your own words, do not let AI write for you.\n- Disclose and describe how you have reviewed its code, e.g. the thought process and decisions that lead to the final code.\n\nThank you for contributing to Vite!\n-->";
+  assert.deepEqual(classifyAiPolicy(viteTemplate), { stance: "disclose", excerpt: "Disclose and describe how you have reviewed its code, e.g. the thought process and decisions that lead to the final code." });
+  assert.equal(classifyAiPolicy(viteTemplate.replace(/\r?\n/g, "\r\n")).stance, "disclose", "CRLF line ends");
+  assert.equal(classifyAiPolicy("If you have used AI:\n\nThank you.\n\n- Disclose any conflicts of interest.").stance, "unknown", "a list that isn't under the AI lead-in");
   // prettier: closing low-quality AI content is a condition, not a ban.
   assert.equal(classifyAiPolicy("- Only submit code you fully understand and have tested.\n- Low-quality AI content will be closed immediately.").stance, "welcome");
   assert.equal(classifyAiPolicy("## Note on use of AI, agents and bots ##\n\nGetting help is fine.").stance, "unknown", "a heading isn't a disclosure rule");

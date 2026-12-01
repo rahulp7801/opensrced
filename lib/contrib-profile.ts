@@ -146,7 +146,8 @@ const STANCE_RANK: Record<AiStance, number> = { unknown: 0, welcome: 1, disclose
 /** Where a sentence ends: ". ", a blank line, or a new list item or heading. A single line break inside a
  *  paragraph is a hard wrap (Node's AGENTS.md: "...not permitted to create pull\n requests ... without ongoing
  *  human oversight."), so it doesn't end one. */
-const SENTENCE_END = /\.(?:\*{1,2}|_{1,2})?\s|\n[ \t]*\n|\n[ \t]*(?:[-*+]|\d+[.)]|#+)\s/g;
+// A heading is a line of its own (pytest: "## Why this is being blocked, not just closed\nYou ticked …").
+const SENTENCE_END = /\.(?:\*{1,2}|_{1,2})?\s|\n[ \t]*\n|\n[ \t]*(?:[-*+]|\d+[.)]|#+)\s|(?<=(?:^|\n)[ \t]*#+[ \t][^\n]*)\n/g;
 
 function sentenceAround(text: string, index: number): string {
   let start = 0;

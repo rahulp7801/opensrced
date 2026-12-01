@@ -85,6 +85,8 @@ test("classifyAiPolicy: hard-wrapped policies are read a sentence at a time (Nod
   assert.deepEqual(classifyAiPolicy(pytest), { stance: "disclose", excerpt: "If AI agents helped produce your code, commits, PR descriptions, comments, or other contributions, make sure to credit the tools you used." });
   assert.deepEqual(classifyAiPolicy("- [ ] If AI agents were used, they are credited in `Co-authored-by` commit trailers."), { stance: "disclose", excerpt: "If AI agents were used, they are credited in `Co-authored-by` commit trailers." });
   assert.equal(classifyAiPolicy(pytest.split("\n\n")[0]).stance, "welcome");
+  // A heading ends where its line does.
+  assert.equal(classifyAiPolicy("## Why this is being blocked, not just closed\nYou ticked \"If AI agents were used, they are credited in trailers\".").excerpt, "You ticked \"If AI agents were used, they are credited in trailers\".");
   assert.equal(classifyAiPolicy("AI-generated PRs with no meaningful human review are not accepted.").stance, "welcome", "a rule against unsupervised AI");
   // prettier: closing low-quality AI content is a condition, not a ban.
   assert.equal(classifyAiPolicy("- Only submit code you fully understand and have tested.\n- Low-quality AI content will be closed immediately.").stance, "welcome");

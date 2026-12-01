@@ -57,9 +57,10 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *  29: nor an invitation ("please feel free to get involved"): httpx; a "rejected AI" label is the close reason: click;
  *  30: a long AI remark is cut at a word, with "…": black's "…in line with t";
  *  31: "take #N instead" is a duplicate, "not a fan of" / "too complicated" not wanted: ripgrep;
- *  32: an AI policy that asks for credit ("make sure to credit the tools you used") is a disclosure rule: pytest),
+ *  32: an AI policy that asks for credit ("make sure to credit the tools you used") is a disclosure rule: pytest;
+ *  33: a quoted remark leaves out the heading above it: pytest),
  *  so a stored profile isn't served with the old verdict for up to a day. */
-export const PROFILE_RULES = 32;
+export const PROFILE_RULES = 33;
 
 /** The longest quote a finding carries. */
 const QUOTE_MAX = 200;

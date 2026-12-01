@@ -357,6 +357,20 @@ test("a PR a bot closes because its change merged in Gerrit counts as merged, an
   assert.equal(summarizeProfile("acme/app", [pr(), closedPr()]).reviewedAt, null);
 });
 
+test("sqlalchemy: a Gerrit merge note counts as merged; its PR gate's close is discuss-first", () => {
+  const tester = { login: "sqla-tester" };
+  const merged = (n: number) => closedPr({ comments: { nodes: [
+    say(`New Gerrit review created for change abc${n}: https://gerrit.sqlalchemy.org/c/sqlalchemy/sqlalchemy/+/72${n}`, tester, "COLLABORATOR"),
+    say(`Gerrit review https://gerrit.sqlalchemy.org/c/sqlalchemy/sqlalchemy/+/72${n} has been **merged**. Congratulations! :)`, tester, "COLLABORATOR"),
+  ] } });
+  const gated = () => closedPr({ comments: { nodes: [say("<!-- prgate:issue_unlabeled:40f9 -->\n\nHi, and thanks for the pull request!\n\nThis project accepts pull requests only for issues that a maintainer has already marked with the **open for pull requests** label. That way we can settle on an approach before anyone spends time writing code.", tester, "COLLABORATOR")] } });
+  const created = closedPr({ comments: { nodes: [say("New Gerrit review created for change abc: https://gerrit.sqlalchemy.org/c/sqlalchemy/sqlalchemy/+/7300", tester, "COLLABORATOR")] } });
+  const p = summarizeProfile("sqlalchemy/sqlalchemy", [...Array.from({ length: 4 }, (_, i) => merged(i)), ...Array.from({ length: 3 }, gated), created]);
+  assert.deepEqual([p.outside.merged.count, p.outside.closed], [4, 4], "a review only created in Gerrit isn't a merge");
+  assert.equal(p.reviewedAt, "gerrit.sqlalchemy.org");
+  assert.equal(p.closeReasons.find((r) => r.reason === "discuss_first")?.count, 3);
+});
+
 test("response time: two values (nbQA: 7 minutes and 84 days) are not a median; enough values give the spread", () => {
   const answeredAfter = (hours: number) => pr({ comments: { nodes: [say("Thanks!", MAINT, "MEMBER", hoursAfter(hours))] } });
   const nbqa = summarizeProfile("nbQA-dev/nbQA", [answeredAfter(7 / 60), answeredAfter(84 * 24)]);

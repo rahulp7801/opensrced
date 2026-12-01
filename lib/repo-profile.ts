@@ -59,9 +59,11 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *  31: "take #N instead" is a duplicate, "not a fan of" / "too complicated" not wanted: ripgrep;
  *  32: an AI policy that asks for credit ("make sure to credit the tools you used") is a disclosure rule: pytest;
  *  33: a quoted remark leaves out the heading above it: pytest;
- *  34: "the thoughtful use of AI" is a welcome, an "If you have used AI:" checklist's "Disclose …" a disclosure rule: vite),
+ *  34: "the thoughtful use of AI" is a welcome, an "If you have used AI:" checklist's "Disclose …" a disclosure rule: vite;
+ *  35: "Gerrit review … has been **merged**" is a merge, a PR gate's "accepts pull requests only for issues …" is
+ *      discuss-first, "open for pull requests" an invitation: sqlalchemy),
  *  so a stored profile isn't served with the old verdict for up to a day. */
-export const PROFILE_RULES = 34;
+export const PROFILE_RULES = 35;
 
 /** The longest quote a finding carries. */
 const QUOTE_MAX = 200;
@@ -238,7 +240,9 @@ const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
   ["in_progress", /\b(already (been )?working on (this|it|that)|already (being worked on|in progress)|(i|we) (already )?have (a|an open) (pr|fix|branch) for (this|it))\b/i],
   // ripgrep: "I'm going to take https://github.com/BurntSushi/ripgrep/pull/3491 instead".
   ["duplicate", /\b(duplicate|dupe of|already (been )?(fixed|addressed|done|implemented)|superseded by|in favou?r of #?\d+|closing in favou?r|(take|taking|merge|merging|go with|going with|went with) (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+) instead)\b/i],
-  ["discuss_first", /\b(open an issue first|discuss(ed|ion)? (this )?(first|before)|before (opening|submitting|sending) a (pr|pull request)|needs? (an? )?(issue|discussion|design|proposal)|not (been )?(agreed|discussed))\b/i],
+  // sqlalchemy's PR gate: "This project accepts pull requests only for issues that a maintainer has already marked
+  // with the **open for pull requests** label. That way we can settle on an approach before anyone spends time writing code."
+  ["discuss_first", /\b(accepts? (pull requests|prs) only for issues|open an issue first|discuss(ed|ion)? (this )?(first|before)|before (opening|submitting|sending) a (pr|pull request)|needs? (an? )?(issue|discussion|design|proposal)|not (been )?(agreed|discussed))\b/i],
   // pyjanitor #1714: "redirect the PR to pandas-flavor", "move this into the pandas flavor repo".
   ["elsewhere", /\b(redirect(ed)? (the |this )?(pr |change |pull request )?to|move (this|it|the (pr|change)) (in)?to (the )?[\w .-]{1,40}? (repo|repository|project)|belongs (upstream|in [\w.-]+ (repo|repository|project|instead))|(should|would) (go|live|be (made|fixed|done)) upstream|(fix|change|report|submit|send|open|make) (it|this|the (fix|change|pr)) upstream)\b/i],
   // pyjanitor #1722: "this function is earmarked for deprecation".
@@ -457,7 +461,8 @@ export type ProfileWindow = { minDays: number; maxDays: number; opened?: number 
 
 /** A PR closed here because its change was merged in another review system counts as merged (Go reviews in
  *  Gerrit; gopherbot: "This PR is being closed because golang.org/cl/867362 has been merged"). */
-const MERGED_ELSEWHERE = /\bthis (?:pr|pull request) is being closed because\b[^\n]{0,200}\bhas been merged\b/i;
+// sqlalchemy's sqla-tester: "Gerrit review https://gerrit.sqlalchemy.org/c/sqlalchemy/sqlalchemy/+/7261 has been **merged**."
+const MERGED_ELSEWHERE = /\bthis (?:pr|pull request) is being closed because\b[^\n]{0,200}\bhas been merged\b|\bgerrit review\s+\S+\s+has been\s+\**merged\b/i;
 const closingNote = (pr: ProfilePr) => (pr.comments?.nodes ?? []).find((c) => MERGED_ELSEWHERE.test(c.body ?? ""))?.body ?? null;
 const mergedElsewhere = (pr: ProfilePr): ProfilePr =>
   pr.state === "CLOSED" && closingNote(pr) ? { ...pr, state: "MERGED", mergedAt: pr.closedAt } : pr;

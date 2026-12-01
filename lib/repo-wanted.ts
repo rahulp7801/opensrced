@@ -26,6 +26,8 @@ export const INVITE_LABELS: readonly RegExp[] = [
   /^((difficulty|level)[\s:/_-]*)?(easy|beginner)([\s_-]*(fix|pick|issue))?$/i,
   /\bbeginner[\s_-]*friendly\b/i,
   /\bup[\s_-]*for[\s_-]*grabs\b/i,
+  // sqlalchemy: its PR gate lets a pull request in only for an issue labelled "open for pull requests".
+  /\bopen[\s_-]*for[\s_-]*(contributions?|prs?|pull[\s_-]*requests?)\b/i,
 ];
 export const isInviteLabel = (name: string) => INVITE_LABELS.some((re) => re.test(name.trim()));
 

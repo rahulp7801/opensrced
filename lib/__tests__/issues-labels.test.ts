@@ -59,3 +59,9 @@ for (const label of ["pending release", "pending-release", "awaiting release", "
     assert.equal(detectResolved("t", "", [label])?.reason, `label "${label}" suggests resolved`);
   });
 }
+
+// django-rest-framework #8889: a stale bot's label says nobody touched it lately, not that it's fixed.
+test(`"stale" doesn't read as fixed`, () => {
+  assert.equal(detectResolved("t", "", ["stale"]), null);
+  assert.equal(detectResolved("t", "", ["Stale", "fixed"])?.reason, 'label "fixed" suggests resolved');
+});

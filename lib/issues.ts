@@ -46,7 +46,8 @@ const RESOLVED_PATTERNS: RegExp[] = [
 ];
 
 const RESOLVED_LABELS = [
-  "fixed", "resolved", "duplicate", "obsolete", "stale", "done", "wontfix",
+  // Not "stale": a stale bot's label means quiet, not fixed (django-rest-framework #8889).
+  "fixed", "resolved", "duplicate", "obsolete", "done", "wontfix",
   "fixed-in-main", "fixed-in-master", "resolved-in-main", "closed-fixed",
   // commander.js #2603: fixed, waiting for the next release.
   "pending release", "pending-release", "awaiting release", "awaiting-release",

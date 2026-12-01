@@ -55,9 +55,10 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *  27: a quoted rule is its own list item, not the whole list: commander.js;
  *  28: a short ask that only points at the review thread isn't quoted: bubbletea;
  *  29: nor an invitation ("please feel free to get involved"): httpx; a "rejected AI" label is the close reason: click;
- *  30: a long AI remark is cut at a word, with "…": black's "…in line with t"),
+ *  30: a long AI remark is cut at a word, with "…": black's "…in line with t";
+ *  31: "take #N instead" is a duplicate, "not a fan of" / "too complicated" not wanted: ripgrep),
  *  so a stored profile isn't served with the old verdict for up to a day. */
-export const PROFILE_RULES = 30;
+export const PROFILE_RULES = 31;
 
 /** The longest quote a finding carries. */
 const QUOTE_MAX = 200;
@@ -232,13 +233,16 @@ const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
   ["ai_generated", /\b(ai[- ]generated|llm[- ]generated|generated (by|with) (an? )?(ai|llm|chatgpt|copilot|claude)|chatgpt|ai slop|slop)\b/i],
   // pyjanitor #1743: "i'm already working on this".
   ["in_progress", /\b(already (been )?working on (this|it|that)|already (being worked on|in progress)|(i|we) (already )?have (a|an open) (pr|fix|branch) for (this|it))\b/i],
-  ["duplicate", /\b(duplicate|dupe of|already (been )?(fixed|addressed|done|implemented)|superseded by|in favou?r of #?\d+|closing in favou?r)\b/i],
+  // ripgrep: "I'm going to take https://github.com/BurntSushi/ripgrep/pull/3491 instead".
+  ["duplicate", /\b(duplicate|dupe of|already (been )?(fixed|addressed|done|implemented)|superseded by|in favou?r of #?\d+|closing in favou?r|(take|taking|merge|merging|go with|going with|went with) (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+) instead)\b/i],
   ["discuss_first", /\b(open an issue first|discuss(ed|ion)? (this )?(first|before)|before (opening|submitting|sending) a (pr|pull request)|needs? (an? )?(issue|discussion|design|proposal)|not (been )?(agreed|discussed))\b/i],
   // pyjanitor #1714: "redirect the PR to pandas-flavor", "move this into the pandas flavor repo".
   ["elsewhere", /\b(redirect(ed)? (the |this )?(pr |change |pull request )?to|move (this|it|the (pr|change)) (in)?to (the )?[\w .-]{1,40}? (repo|repository|project)|belongs (upstream|in [\w.-]+ (repo|repository|project|instead))|(should|would) (go|live|be (made|fixed|done)) upstream|(fix|change|report|submit|send|open|make) (it|this|the (fix|change|pr)) upstream)\b/i],
   // pyjanitor #1722: "this function is earmarked for deprecation".
   ["deprecated", /\b((earmarked|slated|planned|scheduled|marked|up) for (deprecation|removal)|(is|are) (being )?deprecated|(will|going to) be (deprecated|removed)|on (its|their) way out)\b/i],
-  ["out_of_scope", /\b(out of scope|won'?t fix|wontfix|not planned|not something we|we (don'?t|do not) (want|plan|intend)|not (a )?good fit|no plans to|decline)\b/i],
+  // ripgrep: "not eager to maintain", "this approach is just too complicated", "not really a fan of adding …",
+  // "too much of a pain for me to deal with".
+  ["out_of_scope", /\b(out of scope|won'?t fix|wontfix|not planned|not something we|we (don'?t|do not) (want|plan|intend)|not (a )?good fit|no plans to|decline|not (really )?a fan of|not eager to maintain|(don'?t|do not) want to maintain|too (complicated|complex)|too much (of a )?(pain|maintenance))\b/i],
   ["stale", /\b(stale|inactiv(e|ity)|no (recent )?(activity|response)|abandoned|closing (this )?(due to|because of) (lack|inactivity))\b/i],
   ["failing_checks", /\b(tests? (are )?fail(ing|s)?|ci (is )?(failing|red|broken)|does(n'?t| not) pass|checks? fail)\b/i],
 ];

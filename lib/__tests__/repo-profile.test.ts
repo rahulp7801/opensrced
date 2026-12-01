@@ -60,6 +60,13 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["stale bot", { comments: { nodes: [say("This PR is stale because it has had no activity.", BOT)] } }, "stale"],
   ["AI-generated", { maintainerSays: ["This looks AI-generated; we don't accept these."] }, "ai_generated"],
   ["failing CI", { maintainerSays: ["Tests are failing, closing for now."] }, "failing_checks"],
+  // ripgrep: taking another PR instead, and the ways a maintainer says no.
+  ["taking another PR instead", { maintainerSays: ["I'm going to take https://github.com/BurntSushi/ripgrep/pull/3491 instead. Note also the unrelated changes."] }, "duplicate"],
+  ["not a fan", { maintainerSays: ["I'm not really a fan of adding a synthetic match like this unfortunately."] }, "out_of_scope"],
+  ["too complicated", { maintainerSays: ["Thank for working on this, but I think this approach is just too complicated."] }, "out_of_scope"],
+  ["not eager to maintain", { maintainerSays: ["Sorry, but there's too much Windows specific stuff here that I'm not eager to maintain."] }, "out_of_scope"],
+  ["too much of a pain", { maintainerSays: ["it's too much of a pain for me to deal with these manual hash pins for now."] }, "out_of_scope"],
+  ["not too complicated is no reason", { maintainerSays: ["This is not too complicated, thanks."] }, "unexplained"],
   ["a wontfix label", { labels: { nodes: [{ name: "wontfix" }] } }, "out_of_scope"],
   // click: the label alone says why.
   ["a rejected AI label", { labels: { nodes: [{ name: "rejected AI" }] } }, "ai_generated"],

@@ -6,7 +6,7 @@ import { migrateDb } from "../db/migrate";
 import { repos } from "../db/schema";
 import type { GitHubClient } from "../gh";
 import {
-  askedFor, closeReason, quoteFor, requestIn, MAX_VOICES, cohortQueries, COHORT_SLICES, COHORT_WINDOWS, engagementAdvice, fetchRepoProfile, maintainersOf, MIN_SAMPLE, prType,
+  askedFor, clipAtWord, closeReason, quoteFor, requestIn, MAX_VOICES, cohortQueries, COHORT_SLICES, COHORT_WINDOWS, engagementAdvice, fetchRepoProfile, maintainersOf, MIN_SAMPLE, prType,
   profileFindings, PROFILE_RULES, repoProfile, RepoNotFoundError, RepoProfileFetchError, storedProfile, summarizeProfile, windowText,
   type CloseReason, type PrType, type ProfilePr, type RepoProfile,
 } from "../repo-profile";
@@ -143,6 +143,21 @@ const QUOTES: Array<[string, string | null]> = [
 ];
 for (const [text, expected] of QUOTES) {
   test(`quoteFor: ${JSON.stringify(text.slice(0, 40))} → ${expected === null ? "none" : "the sentence"}`, () => assert.equal(quoteFor(text, CHANGELOG_RE), expected));
+}
+
+// black: a long remark is cut at a whole word, never mid-word.
+const CLIPS: Array<[string, number, string]> = [
+  ["short enough", 20, "short enough"],
+  ["exactly ten", 11, "exactly ten"],
+  ["and in line with the project", 18, "and in line with…"],
+  ["and in line with the project", 16, "and in line with…"],
+  ["first, second third", 7, "first…"],
+  ["first, second third", 14, "first, second…"],
+  ["", 5, ""],
+  ["abcdefghij", 4, "abcd…"],
+];
+for (const [text, max, expected] of CLIPS) {
+  test(`clipAtWord(${JSON.stringify(text)}, ${max}) → ${JSON.stringify(expected)}`, () => assert.equal(clipAtWord(text, max), expected));
 }
 
 const REQUESTS: Array<[string, string | null]> = [

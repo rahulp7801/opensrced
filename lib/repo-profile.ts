@@ -54,9 +54,21 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *  26: and in close notes ("we won’t fix this");
  *  27: a quoted rule is its own list item, not the whole list: commander.js;
  *  28: a short ask that only points at the review thread isn't quoted: bubbletea;
- *  29: nor an invitation ("please feel free to get involved"): httpx; a "rejected AI" label is the close reason: click),
+ *  29: nor an invitation ("please feel free to get involved"): httpx; a "rejected AI" label is the close reason: click;
+ *  30: a long AI remark is cut at a word, with "…": black's "…in line with t"),
  *  so a stored profile isn't served with the old verdict for up to a day. */
-export const PROFILE_RULES = 29;
+export const PROFILE_RULES = 30;
+
+/** The longest quote a finding carries. */
+const QUOTE_MAX = 200;
+/** `text` up to `max` characters, cut at the last whole word with "…" when longer (black: "…and in line with t"). Exported for tests. */
+export function clipAtWord(text: string, max: number): string {
+  if (text.length <= max) return text;
+  // One past max, so a word that ends exactly at max is kept whole.
+  const head = text.slice(0, max + 1);
+  const space = head.search(/\s\S*$/);
+  return `${(space > 0 ? head.slice(0, space) : text.slice(0, max)).replace(/[\s,;:]+$/, "")}…`;
+}
 /** Fewest PRs (or measurements) a comparison or statistic needs before it is stated. */
 export const MIN_SAMPLE = 5;
 /** A review request is stated once it recurs on this many PRs: one reviewer's
@@ -515,7 +527,7 @@ export function summarizeProfile(repo: string, read: ProfilePr[], now = new Date
   // reported as that, never as the project's policy.
   const reviewAiStatements = human.flatMap((pr) => maintainerText(pr, team).flatMap((text) => {
     const found = aiStatementIn(text);
-    return found && found.stance !== "unknown" ? [{ stance: found.stance, excerpt: found.excerpt.slice(0, 200), url: pr.url }] : [];
+    return found && found.stance !== "unknown" ? [{ stance: found.stance, excerpt: clipAtWord(found.excerpt, QUOTE_MAX), url: pr.url }] : [];
   })).slice(0, EXAMPLES);
 
   return {
@@ -711,7 +723,7 @@ export function profileFindings(p: RepoProfile): Finding[] {
     out.push({ section: "start", text: `Maintainers rarely review outside PRs here right now: ${silent.count} of ${silent.of} opened ${when} got no comment or review from a maintainer, and ${merged} ${merged === 1 ? "was" : "were"} merged. Before starting, ask on the issue whether a fix would be reviewed.`, examples: silent.examples });
   }
   const ai = p.aiPolicy;
-  const quote = (x: RepoAiPolicy) => x.source ? ` (${x.source}${x.evidence ? `: "${x.evidence.slice(0, 200)}"` : ""})` : "";
+  const quote = (x: RepoAiPolicy) => x.source ? ` (${x.source}${x.evidence ? `: "${clipAtWord(x.evidence, QUOTE_MAX)}"` : ""})` : "";
   if (ai === null) out.push({ section: "start", text: "The project's AI policy could not be read: check its contributing guide before using AI.", examples: [] });
   else if (ai?.stance === "banned") out.push({ section: "start", text: `This project does not accept AI-generated contributions${quote(ai)}.`, examples: [] });
   else if (ai?.stance === "disclosure-required") out.push({ section: "start", text: `The project asks contributors to disclose AI assistance${quote(ai)}.`, examples: [] });

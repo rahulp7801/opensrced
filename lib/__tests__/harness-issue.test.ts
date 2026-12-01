@@ -67,6 +67,9 @@ test("listOpenIssues: the newest open issues, each taken by an assignee or an op
       issue(3260, "Config.load swallows", "2026-11-22T00:00:00Z", { comments: [{ body: "I'll take this — opening a PR shortly.", login: "fs", assoc: "NONE" }] }),
       issue(3255, "chunked to HTTP/1.0", "2026-11-15T00:00:00Z", { body: "**Ready fix branch** (one-line change): https://github.com/x/uvicorn/tree/fix" }),
       issue(3793, "Allow order", "2026-11-15T00:00:00Z", { body: "Happy to open a PR if maintainers prefer." }),
+      // marshmallow #2012: a maintainer hands a stalled PR on; someone else saying so doesn't.
+      issue(2012, "Custom field", "2022-07-18T00:00:00Z", { comments: [{ body: "I won't be working on it in the coming weeks. If anyone wants to take over:\n- rework it", login: "lafrech", assoc: "MEMBER" }] }),
+      issue(2013, "Other", "2022-07-18T00:00:00Z", { comments: [{ body: "This is up for grabs I think", login: "rando", assoc: "NONE" }] }),
     ] } } } },
     "/repos/markedjs/marked/pulls": [
       { number: 4274, title: "fix: avoid quadratic scan", body: "Fixes #4273" },
@@ -78,16 +81,18 @@ test("listOpenIssues: the newest open issues, each taken by an assignee or an op
       { number: 3510, title: "Bump black", body: '(<a href="https://github.com/psf/black/issues/4273">#4273</a>)', user: { login: "dependabot[bot]", type: "Bot" } },
       { number: 11, title: "upstream", body: "Like https://github.com/psf/black/issues/4 and psf/black#4", user: { login: "dev", type: "User" } },
       { number: 12, title: "fix", body: "Fixes markedjs/marked#5368" },
+      { number: 1381, title: "missing values", body: "For #2012 and #2013" },
     ],
   });
   const list = await listOpenIssues("markedjs/marked", "t", fake);
   assert.equal(list.repo, "markedjs/marked");
   assert.equal(list.archived, false);
   assert.deepEqual(list.issues.map((i) => [i.number, i.taken]), [[4273, "open PR #4274"], [4253, "open PR #4254, #4260"], [42, "assigned to @uzi"], [4, null], [5368, "open PR #12"],
-    [3260, `claimed by @fs: "I'll take this"`], [3255, 'the issue says "Ready fix branch"'], [3793, null]]);
+    [3260, `claimed by @fs: "I'll take this"`], [3255, 'the issue says "Ready fix branch"'], [3793, null],
+    [2012, 'open PR #1381, but @lafrech invites someone to take it over: "If anyone wants to take over"'], [2013, "open PR #1381"]]);
   assert.deepEqual([list.issues[0]!.labels, list.issues[0]!.opened, list.issues[1]!.labels, list.issues[1]!.comments, list.issues[3]!.url], [["perf"], "2026-11-22", ["bug", "Pending Triage"], 2, "https://github.com/markedjs/marked/issues/4"]);
-  assert.deepEqual(list.issues.map((i) => i.resolved), [null, null, null, null, 'comment by @v says "this is fixed"', null, null, null]);
-  assert.deepEqual(list.issues.map((i) => i.notReady === null), [true, false, true, true, true, true, true, true], "vitest's \"pending triage\" (any case) is not ready");
+  assert.deepEqual(list.issues.map((i) => i.resolved), [null, null, null, null, 'comment by @v says "this is fixed"', null, null, null, null, null]);
+  assert.deepEqual(list.issues.map((i) => i.notReady === null), [true, false, true, true, true, true, true, true, true, true], "vitest's \"pending triage\" (any case) is not ready");
   assert.ok(seen.some((s) => s.startsWith("/repos/markedjs/marked/pulls?") && s.includes("per_page=100")));
 });
 

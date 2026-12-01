@@ -149,6 +149,9 @@ const CLAIM = /\b(?:(?:i'?ll|i\s+will|i'?d\s+like\s+to|i\s+would\s+like\s+to|let
  *  pass on our donation link?"): it's theirs to take. "Would anyone like to …" names nobody, so it isn't. */
 const OFFER = /@([\w-]+)\b[^.?!\n]{0,40}?\b(?:(?:would|do|could)\s+you\s+(?:like|want)\s+to|feel\s+free\s+to|want\s+to)\s+(?:open|submit|send|make|raise)\s+(?:a\s+|the\s+)?(?:pr|pull\s+request)\b/i;
 
+/** A maintainer handing stalled work on (marshmallow #2012, on a 2019 PR: "If anyone wants to take over: …"). */
+const TAKEOVER = /\b(?:if\s+any(?:one|body)\s+(?:wants|would\s+like)\s+to\s+take\s+(?:it\s+|this\s+)?over|(?:feel\s+free|you'?re\s+welcome)\s+to\s+take\s+(?:it\s+|this\s+)?over|up\s+for\s+grabs)\b/i;
+
 /** Curly apostrophes ("I’ll take this", typed on a phone) read as straight ones. */
 const straight = (s: string) => s.replace(/[’‘]/g, "'");
 
@@ -267,7 +270,10 @@ export async function listOpenIssues(repoInput: string, token = process.env.OPEN
     const assignees = i.assignees.nodes.map((a) => `@${a.login}`);
     const prs = naming.get(i.number) ?? [];
     const claim = claimIn(i, fork);
-    const taken = assignees.length ? `assigned to ${assignees.join(", ")}` : prs.length ? `open PR ${prs.map((n) => `#${n}`).join(", ")}` : claim;
+    const held = assignees.length ? `assigned to ${assignees.join(", ")}` : prs.length ? `open PR ${prs.map((n) => `#${n}`).join(", ")}` : claim;
+    // A maintainer inviting someone to take over a stalled PR or claim: still listed as taken, with the invitation.
+    const invite = held && !assignees.length ? [...i.comments.nodes].reverse().find((c) => MAINTAINER_ROLES.has(c.authorAssociation) && TAKEOVER.test(straight(c.body))) : undefined;
+    const taken = invite ? `${held}, but @${invite.author?.login ?? "ghost"} invites someone to take it over: "${TAKEOVER.exec(straight(invite.body))?.[0]}"` : held;
     const labels = i.labels.nodes.map((l) => l.name);
     return {
       number: i.number, title: i.title, url: i.url, labels, comments: i.comments.totalCount, opened: i.createdAt.slice(0, 10), taken,

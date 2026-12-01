@@ -107,6 +107,11 @@ const DISCLOSE_PATTERNS = [
   /\b(?:is\s+)?(?:required|mandatory)\s+disclosure\b|\bdisclosure\s+is\s+(?:required|mandatory)\b/i,
   // pandas AGENTS.md: "The user is required to disclose your agent information (harness, model, reasoning level)".
   /\b(?:disclose|disclosure)\b[^.\n]{0,40}?\bagent\b/i,
+  // pytest's CONTRIBUTING.rst, hard-wrapped: "If AI agents helped produce your code, commits, PR descriptions,
+  // comments, or other contributions, make sure to credit the tools you used."
+  new RegExp(String.raw`\b(?:if|when)\s+${AI}\b[^.]{0,200}?\b(?:credit|attribute|acknowledge)\b`, "i"),
+  // pytest's PR template: "If AI agents were used, they are credited in `Co-authored-by` commit trailers."
+  new RegExp(String.raw`\b${AI}\b[^.\n]{0,60}?\b(?:are|is|be)\s+(?:credited|attributed|acknowledged)\b`, "i"),
 ];
 
 // A project that says AI help is welcome (Pydantic: "We welcome the use of AI when
@@ -114,6 +119,8 @@ const DISCLOSE_PATTERNS = [
 const WELCOME_PATTERNS = [
   // Home Assistant: "We support using AI (i.e., LLMs) as tools when contributing".
   new RegExp(String.raw`\bwe\s+(?:welcome|accept|allow|encourage|support)\s+(?:the\s+use\s+of\s+|using\s+)?${AI}`, "i"),
+  // pytest: "We welcome contributions from all developers, including those who use AI/LLM tools".
+  new RegExp(String.raw`\bwe\s+(?:welcome|accept)\s+contributions\b[^.\n]{0,60}?\b(?:who|that)\s+use\s+${AI}`, "i"),
   new RegExp(String.raw`\b${AI}[- ]?(?:assisted|generated)?\s+(?:contributions?|pull requests?|PRs?|code)\s+(?:are|is)\s+(?:welcome|allowed|accepted|fine|ok(?:ay)?)\b`, "i"),
   // ripgrep and uv: "Using AI (i.e., LLMs) as tools for coding is welcome."
   new RegExp(String.raw`\b(?:using|use\s+of)\s+${AI}\b[^\n]{0,60}?\b(?:is|are)\s+(?:welcome|allowed|fine|ok(?:ay)?|encouraged)\b`, "i"),
@@ -131,7 +138,7 @@ const WELCOME_PATTERNS = [
 const CO_AUTHOR = /\bco-?author(?:ed|s)?\b|\btrailers?\b/i;
 /** A rule against AI working with no human involved, which leaves a human's AI-assisted work welcome
  *  (fastify: "Pure-AI contributions with no human in the loop are not welcome"). */
-const UNSUPERVISED = /\b(?:pure|purely|fully|entirely|wholly)[- ]?(?:AI|LLM)\b|\bno\s+human\b|\bwithout\s+(?:\w+\s+){0,2}human\b|\bhuman\s+(?:in\s+the\s+loop|oversight)\b|\bautonomous(?:ly)?\b|\bun(?:reviewed|supervised|edited)\b|\blow[- ]quality\b/i;
+const UNSUPERVISED = /\b(?:pure|purely|fully|entirely|wholly)[- ]?(?:AI|LLM)\b|\bno\s+(?:meaningful\s+|real\s+)?human\b|\bwithout\s+(?:\w+\s+){0,2}human\b|\bhuman\s+(?:in\s+the\s+loop|oversight)\b|\bautonomous(?:ly)?\b|\bun(?:reviewed|supervised|edited)\b|\blow[- ]quality\b/i;
 
 /** Ban outranks a disclosure requirement, which outranks a welcome (several files may say different things). */
 const STANCE_RANK: Record<AiStance, number> = { unknown: 0, welcome: 1, disclose: 2, ban: 3 };
@@ -139,16 +146,18 @@ const STANCE_RANK: Record<AiStance, number> = { unknown: 0, welcome: 1, disclose
 /** Where a sentence ends: ". ", a blank line, or a new list item or heading. A single line break inside a
  *  paragraph is a hard wrap (Node's AGENTS.md: "...not permitted to create pull\n requests ... without ongoing
  *  human oversight."), so it doesn't end one. */
-const SENTENCE_END = /\.\s|\n[ \t]*\n|\n[ \t]*(?:[-*+]|\d+[.)]|#+)\s/g;
+const SENTENCE_END = /\.(?:\*{1,2}|_{1,2})?\s|\n[ \t]*\n|\n[ \t]*(?:[-*+]|\d+[.)]|#+)\s/g;
 
 function sentenceAround(text: string, index: number): string {
   let start = 0;
   let end = text.length;
   for (const m of text.matchAll(SENTENCE_END)) {
-    if (m.index < index) start = m.index + 1;
+    // After a bold lead-in ("**Credit AI tools via attribution.** If AI …", pytest), past its closing "**".
+    if (m.index < index) start = m[0].startsWith(".") ? m.index + m[0].length : m.index + 1;
     else { end = m[0].startsWith(".") ? m.index + 1 : m.index; break; }
   }
-  return text.slice(start, end).replace(/\s+/g, " ").trim().slice(0, 300);
+  // A checklist item is quoted without its box (pytest's PR template: "- [ ] If AI agents were used, …").
+  return text.slice(start, end).replace(/\s+/g, " ").trim().replace(/^[-*+]\s+\[[ xX]\]\s+/, "").slice(0, 300);
 }
 
 /** Classify one document's stance on AI contributions. A ban wins over a

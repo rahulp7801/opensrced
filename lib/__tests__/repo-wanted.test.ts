@@ -60,16 +60,11 @@ test("invitation labels say how many issues are actually free, and how old the n
   assert.equal(wantedFindings(summarizeWanted("acme/app", input({ labels: [allTaken] }), NOW))[0].text,
     '2 of 50 open issues are labelled "help wanted". None is free: each is assigned or already has an open PR; the newest was opened January 2026.');
 
-  // bottle #1328: an open PR here that only mentions it ("as announced in #1328") takes it, as find_issues says;
-  // a closed one, or another repository's, doesn't.
-  const mentioned = (n: number, ...nodes: Array<{ isCrossRepository: boolean; source: { state?: string } }>) => ({ ...open(n, "2021-01-20T00:00:00Z", 0, 0), mentions: { nodes } });
+  // bottle #1328: an open PR here that names it ("as announced in #1328") takes it, as find_issues says.
   const needs: WantedLabelNode = { name: "Needs contributor", issues: { totalCount: 3, nodes: [
-    mentioned(1328, { isCrossRepository: false, source: { state: "OPEN" } }),
-    mentioned(1, { isCrossRepository: false, source: { state: "CLOSED" } }, { isCrossRepository: true, source: { state: "OPEN" } }),
-    mentioned(2, { isCrossRepository: false, source: {} }), // an issue mentioning it, not a PR
+    open(1328, "2021-01-20T00:00:00Z", 0, 0), open(13, "2021-01-20T00:00:00Z", 0, 0), open(2, "2021-01-20T00:00:00Z", 0, 0),
   ] } };
-  const [l] = summarizeWanted("acme/app", input({ labels: [needs] }), NOW).labels;
-  assert.equal(l.free, 2);
+  assert.equal(summarizeWanted("acme/app", input({ labels: [needs], named: [1328, 132, 1] }), NOW).labels[0].free, 2);
 });
 
 test("closed invited issues are sorted by who fixed them: outsiders, the team, or no merged PR", () => {
@@ -137,7 +132,8 @@ test("the closed-issue search ORs the labels over the profile's 30–120 day win
     'repo:Acme/App is:issue is:closed label:"help wanted","good first issue" closed:2026-07-08..2026-10-06 sort:created-desc');
 });
 
-type Fake = { labels?: string[][]; counts?: Record<string, number>; closed?: WantedIssue[][]; repository?: null; error?: Error; nameWithOwner?: string };
+type OpenPr = { title?: string; body?: string | null; author: { login: string; __typename?: string } | null };
+type Fake = { labels?: string[][]; counts?: Record<string, number>; closed?: WantedIssue[][]; repository?: null; error?: Error; nameWithOwner?: string; openPrs?: OpenPr[] };
 /** A fake client answering the three queries by name. `calls` holds [query name, variables]. */
 function fake(o: Fake = {}) {
   const calls: Array<[string, Record<string, unknown>]> = [];
@@ -159,8 +155,10 @@ function fake(o: Fake = {}) {
         } };
       }
       if (op === "RepoWantedCounts") {
-        const repository: Record<string, WantedLabelNode> = {};
+        const repository: Record<string, unknown> = { openPrs: { nodes: o.openPrs ?? [] } };
         for (const [key, value] of Object.entries(variables)) if (/^l\d+$/.test(key)) repository[key] = label(String(value), o.counts?.[String(value)] ?? 1);
+        // With open PRs to match, the issues come read in full (unassigned, no closing PR).
+        if (o.openPrs) for (const l of Object.values(repository) as WantedLabelNode[]) for (const i of l.issues?.nodes ?? []) Object.assign(i, { createdAt: "2021-01-20T00:00:00Z", assignees: { totalCount: 0 }, closedByPullRequestsReferences: { totalCount: 0 } });
         return { repository };
       }
       const i = calls.filter(([c]) => c === op).length - 1;
@@ -186,6 +184,18 @@ test("fetching reads every label page, counts the invitation labels, and searche
   assert.deepEqual(f.calls.map(([op]) => op), ["RepoWantedLabels", "RepoWantedLabels", "RepoWantedCounts", "RepoWantedClosed", "RepoWantedClosed"]);
   assert.deepEqual([f.calls[1][1].owner, f.calls[1][1].cursor], ["Acme", "c0"]);
   assert.match(String(f.calls[3][1].q), /^repo:Acme\/App is:issue is:closed label:"help wanted","good first issue" /);
+});
+
+test("an invited issue an open PR names in its title or description is taken; a bot's PR or another repo's link isn't (bottle #1328)", async () => {
+  // label("help wanted", 3) reads issues 110, 111 and 112.
+  const f = fake({ counts: { "help wanted": 3 }, openPrs: [
+    { title: "German translation", body: "As announced in #110.", author: { login: "translator" } },
+    { title: "Bump x", body: "Fixes #111 upstream", author: { login: "dependabot", __typename: "Bot" } },
+    { title: "Docs", body: "See https://github.com/other/app/issues/112 and https://github.com/Acme/App/issues/999", author: null },
+  ] });
+  const w = await fetchWanted(f.client, "acme", "app", NOW);
+  assert.deepEqual([w.labels[0].read, w.labels[0].free], [3, 2]);
+  assert.equal(w.labels[0].examples.at(-1), "https://github.com/acme/app/issues/110", "the taken one last");
 });
 
 test("a repository with no invitation labels costs one request and says so", async () => {

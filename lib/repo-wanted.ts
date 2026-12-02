@@ -12,6 +12,7 @@ import type { GitHubClient } from "./gh";
 import { splitRepo } from "./ai-policy";
 import { isMaintainer } from "./recs/health";
 import { isBotAuthor } from "./maintainer-prefs";
+import { issueRefs } from "./harness-issue";
 import { COHORT_MAX_AGE_DAYS, COHORT_MIN_AGE_DAYS, confirmMissing, EXAMPLES, MIN_SAMPLE, windowText, type Tally } from "./repo-profile";
 
 /** Labels that invite contributions, matched case-insensitively against each
@@ -56,8 +57,6 @@ export type WantedOpenIssue = {
   url: string; createdAt?: string;
   assignees?: { totalCount: number } | null;
   closedByPullRequestsReferences?: { totalCount: number } | null;
-  /** PRs in this repository that mention it (bottle #1329: "as announced in #1328"), as find_issues counts them. */
-  mentions?: { nodes: Array<{ isCrossRepository?: boolean; source?: { state?: string } | null }> } | null;
 };
 export type WantedLabelNode = { name: string; issues: { totalCount: number; nodes: WantedOpenIssue[] } };
 /** Open issues read per label to tell free ones from taken ones. */
@@ -98,7 +97,13 @@ export type WantedInput = {
   /** The search's match count; `closed.length` when every match was read. */
   closedTotal?: number;
   pinned: Array<{ title: string; url: string }>;
+  /** Issue numbers an open PR here names in its title or description (bottle #1329: "as announced in #1328"). */
+  named?: number[];
 };
+
+/** Open PRs read for `named`, newest first.
+ *  ponytail: one page; past OPEN_PRS_READ open PRs, an older one naming an invited issue is missed. */
+export const OPEN_PRS_READ = 100;
 
 export class RepoWantedFetchError extends Error {
   constructor(repo: string, cause?: unknown) {
@@ -139,6 +144,7 @@ function teamOf(issues: WantedIssue[]): Set<string> {
 /** The signal from what GitHub returned (pure). */
 export function summarizeWanted(repo: string, input: WantedInput, now = new Date()): RepoWanted {
   const team = teamOf(input.closed);
+  const named = new Set(input.named ?? []);
   const outside: string[] = [], mine: string[] = [], unmerged: string[] = [], byCommit: string[] = [];
   for (const issue of input.closed) {
     const pr = closingPr(issue);
@@ -160,7 +166,7 @@ export function summarizeWanted(repo: string, input: WantedInput, now = new Date
         // Only issues read with their assignees and linked PRs can be called free or taken.
         const known = l.issues.nodes.filter((i) => i.createdAt !== undefined && i.assignees !== undefined && i.closedByPullRequestsReferences !== undefined);
         const isFree = (i: WantedOpenIssue) => !(i.assignees?.totalCount) && !(i.closedByPullRequestsReferences?.totalCount)
-          && !i.mentions?.nodes.some((m) => !m.isCrossRepository && m.source?.state === "OPEN");
+          && !named.has(Number(/\/issues\/(\d+)$/.exec(i.url)?.[1]));
         const free = known.filter(isFree);
         const rest = l.issues.nodes.filter((i) => !free.includes(i));
         const dates = known.map((i) => i.createdAt!).sort();
@@ -236,8 +242,11 @@ type RepoData = {
 function labelsQuery(count: number): string {
   const vars = Array.from({ length: count }, (_, i) => `, $l${i}: String!`).join("");
   const fields = Array.from({ length: count }, (_, i) =>
-    `l${i}: label(name: $l${i}) { name issues(states: OPEN, first: ${LABEL_ISSUES_READ}, orderBy: { field: CREATED_AT, direction: DESC }) { totalCount nodes { url createdAt assignees { totalCount } closedByPullRequestsReferences(first: 1, includeClosedPrs: false) { totalCount } mentions: timelineItems(itemTypes: [CROSS_REFERENCED_EVENT], last: 10) { nodes { ... on CrossReferencedEvent { isCrossRepository source { ... on PullRequest { state } } } } } } } }`).join("\n    ");
-  return `query RepoWantedCounts($owner: String!, $name: String!${vars}) {\n  repository(owner: $owner, name: $name) {\n    ${fields}\n  }\n}`;
+    `l${i}: label(name: $l${i}) { name issues(states: OPEN, first: ${LABEL_ISSUES_READ}, orderBy: { field: CREATED_AT, direction: DESC }) { totalCount nodes { url createdAt assignees { totalCount } closedByPullRequestsReferences(first: 1, includeClosedPrs: false) { totalCount } } } }`).join("\n    ");
+  // The open PRs themselves, not each issue's cross-references: the server's fine-grained token gets
+  // timelines with every cross-reference left out (harness-issue.ts reads them the same way).
+  const prs = `openPrs: pullRequests(states: OPEN, first: ${OPEN_PRS_READ}, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { title body author { login __typename } } }`;
+  return `query RepoWantedCounts($owner: String!, $name: String!${vars}) {\n  repository(owner: $owner, name: $name) {\n    ${fields}\n    ${prs}\n  }\n}`;
 }
 
 const PR_FIELDS = "url merged authorAssociation author { login __typename } mergedBy { login __typename }";
@@ -300,11 +309,18 @@ export async function fetchWanted(client: GitHubClient, owner: string, name: str
   let labels: WantedLabelNode[] = [];
   const closed: WantedIssue[] = [];
   let closedTotal = 0;
+  const named: number[] = [];
   if (invited.length) {
     const vars = Object.fromEntries(invited.map((l, i) => [`l${i}`, l]));
-    const counts = await ask<{ repository: Record<string, WantedLabelNode | null> | null }>(labelsQuery(invited.length), { owner: co, name: cn, ...vars });
+    type OpenPrs = { nodes: Array<{ title?: string; body?: string | null; author: Author }> };
+    const counts = await ask<{ repository: (Record<string, WantedLabelNode | null> & { openPrs?: OpenPrs | null }) | null }>(labelsQuery(invited.length), { owner: co, name: cn, ...vars });
     if (!counts.repository) throw new RepoWantedFetchError(repo, new Error("repository vanished while counting labels"));
-    labels = invited.map((_, i) => counts.repository![`l${i}`]).filter((l): l is WantedLabelNode => Boolean(l));
+    labels = invited.map((_, i) => counts.repository![`l${i}`] as WantedLabelNode | null).filter((l): l is WantedLabelNode => Boolean(l));
+    // A bot's PR (a dependency bump quoting release notes) doesn't take an issue.
+    for (const pr of counts.repository.openPrs?.nodes ?? []) {
+      if (pr.author && isBotAuthor(pr.author)) continue;
+      for (const m of `${pr.title ?? ""}\n${pr.body ?? ""}`.matchAll(issueRefs(co, cn))) named.push(Number(m[1] ?? m[2]));
+    }
 
     const q = closedQuery(canonical, invited, now);
     let cursor: string | null = null;
@@ -320,5 +336,5 @@ export async function fetchWanted(client: GitHubClient, owner: string, name: str
   }
 
   const pinned = first.repository.pinnedIssues.nodes.flatMap((p) => p.issue ? [{ title: p.issue.title, url: p.issue.url }] : []);
-  return summarizeWanted(canonical, { openIssues: first.repository.issues.totalCount, labels, closed: closed.slice(0, WANTED_SAMPLE), closedTotal, pinned }, now);
+  return summarizeWanted(canonical, { openIssues: first.repository.issues.totalCount, labels, closed: closed.slice(0, WANTED_SAMPLE), closedTotal, pinned, named }, now);
 }

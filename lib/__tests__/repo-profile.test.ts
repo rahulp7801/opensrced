@@ -149,6 +149,8 @@ const QUOTES: Array<[string, string | null]> = [
   ["Credited you in the changelog.", null],
   ["Add changelog.", null],
   [`Please add a changelog entry ${"because ".repeat(40)}`, null],
+  // hatch #2450: a bold numbered heading loses its "**".
+  ["**3. Add a changelog entry for the #1998 scenario**\n\nThanks!", "Add a changelog entry for the #1998 scenario"],
 ];
 for (const [text, expected] of QUOTES) {
   test(`quoteFor: ${JSON.stringify(text.slice(0, 40))} → ${expected === null ? "none" : "the sentence"}`, () => assert.equal(quoteFor(text, CHANGELOG_RE), expected));

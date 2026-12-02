@@ -67,7 +67,7 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *  37: a pinned Renovate dashboard isn't listed as something maintainers ask for: clap;
  *  38: "a solution has been approved by a maintainer" is an approval step: textual; an outside merge after the
  *      window softens "rarely review … right now": serde; "change the things mentioned in comments" isn't an ask: express;
- *      a guide quote drops a closing "Also, please read:": eslint),
+ *      a guide quote drops a closing "Also, please read:": eslint; a review quote drops bold "**": hatch),
  *  so a stored profile isn't served with the old verdict for up to a day. */
 export const PROFILE_RULES = 38;
 
@@ -311,7 +311,8 @@ export function quoteFor(text: string, re: RegExp): string | null {
 
 /** Readable sentences of a comment: code blocks and quoted replies left out, 20–220 characters. */
 function sentencesOf(text: string): string[] {
-  const prose = text.replace(/```[\s\S]*?```/g, " ").split("\n").filter((line) => !line.trimStart().startsWith(">")).join("\n");
+  // Bold markers go: hatch #2450's "**3. Add a builder-level regression test …**" otherwise ends in "**".
+  const prose = text.replace(/```[\s\S]*?```/g, " ").replace(/\*\*/g, "").split("\n").filter((line) => !line.trimStart().startsWith(">")).join("\n");
   return prose.split(/(?<=[.!?])\s+|\n+/).map((s) => s.replace(/\s+/g, " ").trim()).filter((s) => s.length >= 20 && s.length <= 220);
 }
 

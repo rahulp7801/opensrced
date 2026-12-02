@@ -208,6 +208,8 @@ const ASKING_FOR_WORK = /\b(?:looking|want(?:ing)?|like) to contribute\b|\bwhat 
  *  or "looks AI-generated" only; a maintainer merely talking about AI-generated code doesn't count. */
 const AI_CALLOUT = /\b(?:ai[- ]|llm[- ])?slop\b|\b(?:looks|is|reads)\s+(?:like\s+)?(?:an?\s+)?(?:ai|llm)[- ](?:generated|written)\b/i;
 const TRACKING_TITLE =/^\s*(?:\[\s*(?:tracking|meta|umbrella|epic)\s*\]|(?:tracking|meta|umbrella|epic)\s*:)|\b(?:tracking|meta|umbrella) issue\b/i;
+/** A proposal put up for comment (marshmallow #2039 "[RFC] Don't pass attr…", #779 "RFC: Remove Nested(many=True)…"). */
+const PROPOSAL_TITLE = /^\s*(?:\[\s*(?:rfc|proposal|pre-?pep)\s*\]|(?:rfc|proposal)\s*:)/i;
 
 type IssueNode = {
   number: number; title: string; url: string; body: string | null; createdAt: string; isPinned?: boolean; author?: { login: string; __typename?: string } | null;
@@ -307,6 +309,7 @@ export async function listOpenIssues(repoInput: string, token = process.env.OPEN
         : callout ? `A maintainer pushed back on AI-written work here (@${callout.author?.login ?? "ghost"}: "${calloutSentence}").`
         : ASKING_FOR_WORK.test(i.title) ? "Someone asking what to work on or how to join, not a task."
         : TRACKING_TITLE.test(i.title) ? "A tracking issue: the work is split into other issues."
+        : PROPOSAL_TITLE.test(i.title) ? "Still being discussed: the fix isn't agreed yet."
         : notReadyLabel(labels.map((l) => l.toLowerCase())),
     };
   });

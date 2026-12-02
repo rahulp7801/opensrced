@@ -658,8 +658,8 @@ export type EngagementAdvice = {
   headline: string;
 };
 
-function adviceHeadline(reason: EngagementAdvice["reason"], count: number, of: number, written?: EngagementAdvice["written"]): string {
-  const todo = reason === "not_assigned" ? "Ask to be assigned first, and wait for a yes." : "Agree the approach on the issue first, and wait for a yes.";
+function adviceHeadline(reason: EngagementAdvice["reason"], count: number, of: number, written?: EngagementAdvice["written"], where = "on the issue"): string {
+  const todo = reason === "not_assigned" ? "Ask to be assigned first, and wait for a yes." : `Agree the approach ${where} first, and wait for a yes.`;
   if (count > 0) {
     return reason === "not_assigned"
       ? `${count} of ${of} recently closed outside PRs here were opened without being assigned to the issue. ${todo}`
@@ -685,17 +685,19 @@ export const PROCEDURE_TEXT: Record<ProcedureKind, string> = {
  *  project's written procedure; assignment first. */
 export function engagementAdvice(p: RepoProfile): EngagementAdvice | null {
   const written = p.aiPolicy?.procedures ?? [];
+  // FastAPI's template: "Please start with a GitHub Discussion": the approach is agreed there, not on an issue.
+  const where = written.some((w) => /\bgithub\s+discussions?\b/i.test(w.text)) ? "in a GitHub Discussion" : "on the issue";
   for (const reason of ["not_assigned", "discuss_first"] as const) {
     const r = p.closeReasons.find((x) => x.reason === reason);
     const rule = written.find((w) => (w.kind === "assignment") === (reason === "not_assigned"));
     if (r && r.count >= MIN_REPEATS) {
-      return { reason, count: r.count, of: r.of, comment: ADVICE_COMMENTS[reason], ...(rule ? { written: rule } : {}), headline: adviceHeadline(reason, r.count, r.of) };
+      return { reason, count: r.count, of: r.of, comment: ADVICE_COMMENTS[reason], ...(rule ? { written: rule } : {}), headline: adviceHeadline(reason, r.count, r.of, undefined, where) };
     }
   }
   const rule = written.find((w) => w.kind === "assignment") ?? written[0];
   if (!rule) return null;
   const reason = rule.kind === "assignment" ? "not_assigned" : "discuss_first";
-  return { reason, count: 0, of: 0, comment: ADVICE_COMMENTS[reason], written: rule, headline: adviceHeadline(reason, 0, 0, rule) };
+  return { reason, count: 0, of: 0, comment: ADVICE_COMMENTS[reason], written: rule, headline: adviceHeadline(reason, 0, 0, rule, where) };
 }
 
 /** One readable finding with what backs it. */

@@ -494,6 +494,12 @@ test("a written step before a PR leads the profile and gives advice without any 
   const advice = engagementAdvice(p);
   assert.deepEqual([advice?.reason, advice?.count, advice?.written?.kind], ["discuss_first", 0, "approval"]);
   assert.match(advice!.headline, /asks for a maintainer's approval before a pull request\. Agree the approach on the issue first/);
+  // FastAPI's org template: the approach is agreed in a GitHub Discussion.
+  const fastapi = { ...p, aiPolicy: { ...p.aiPolicy!, procedures: [
+    { kind: "approval" as const, path: "PULL_REQUEST_TEMPLATE/pull_request_template.md", text: "Once a team member asks you to open a PR, create it and link the discussion here." },
+    { kind: "discussion" as const, path: "PULL_REQUEST_TEMPLATE/pull_request_template.md", text: "Please start with a GitHub Discussion." },
+  ] } };
+  assert.match(engagementAdvice(fastapi)!.headline, /Agree the approach in a GitHub Discussion first, and wait for a yes\.$/);
 
   // History, when it shows the same thing, gives the counts; assignment still comes first.
   p.closeReasons = [{ reason: "not_assigned", count: 5, of: 8, examples: [] }];

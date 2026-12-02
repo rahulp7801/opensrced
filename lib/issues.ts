@@ -128,6 +128,8 @@ const NEGATION_RE = new RegExp(
     "|but\\s+(?:it\\s+)?(?:broke|broken|regress(?:ed|ion)?|reopen(?:ed)?|came\\s+back|was\\s+reopened)" +
     "|reverted" +
     "|regression" +
+    // mkdocs #4050: "This is already fixed in a fork" (another project's fix, not this one's).
+    "|in\\s+(?:a|my|our|the|their|this|that)\\s+fork" +
   ")\\b",
   "i",
 );

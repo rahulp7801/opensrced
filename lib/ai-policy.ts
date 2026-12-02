@@ -146,12 +146,15 @@ export type ProcedureRule = { kind: ProcedureKind; path: string; text: string };
 const PROCEDURE_PATTERNS: Array<[ProcedureKind, RegExp]> = [
   // Approval before the PR, not to merge it ("needs approval from two maintainers to merge" is review).
   ["approval", /\b(only (submit|open) a (pr|pull request) after|(get(ting)?|obtain(ing)?|wait(ing)? for)\b[^.\n]{0,40}\b(approval|a vote of support|the go-ahead)\b[^.\n]{0,40}\bbefore\b[^.\n]{0,30}\b(pr|pull request|submit|open)|vote of support\b[^.\n]{0,80}\b(submit|open) a (pr|pull request)|(don'?t|do not|never) (open|submit|send) an? (pr|pull request)\b[^.\n]{0,20}\bunless (you('re| are| were) )?(invited|asked)|requires? (receiving |getting )?(permission|approval)\b[^.\n]{0,60}\bbefore\b[^.\n]{0,30}\b(pr|pull request))/i],
+  // FastAPI's org PR template: "Please start with a GitHub Discussion.\n\nOnce a team member asks you to open a PR, create it …".
+  ["approval", /\bonce\s+(a\s+)?(team\s+member|maintainer|core\s+(dev|developer|team\s+member))\s+(asks?|invites?|tells?)\s+you\s+to\s+(open|create|submit|send)\s+(a\s+)?(pr|pull request)\b/i],
   // textual's AI_POLICY.md: "must link to a issue or discussion where a solution has been approved by a maintainer".
   ["approval", /\b(solution|approach|fix|change|design)\s+(has\s+been|was|is)\s+approved\s+by\s+(an?\s+|the\s+)?maintainers?\b/i],
   ["assignment", /\b((ask|wait) to be assigned|(be|get|getting) assigned (to )?(the |an )?issue|assign (the issue|it) to yourself|assign yourself( to)? (it|the issue|an issue)|without being assigned)\b/i],
   ["issue_first", /\b((open|create|file) an issue (first|before)|first (open|create|file) an issue|before (opening|submitting|sending) a (pr|pull request)[^.\n]{0,60}\bissue\b)/i],
   // Django: "non-trivial pull requests (anything more than fixing a typo) without\nTrac tickets will be closed!"
   ["issue_first", /\b(pull requests?|prs?)\b[^.]{0,80}?\bwithout\s+(\w+\s+)?(issues?|tickets?)\b[^.]{0,20}?\b(will be|are|get)\s+closed/i],
+  ["discussion", /\bstart\s+with\s+an?\s+(github\s+)?discussion\b/i],
   ["discussion", /\b(discuss(ed|ion)?\b[^.\n]{0,40}\bbefore\b[^.\n]{0,40}\b(pr|pull request|implement)|before (opening|submitting|sending) a (pr|pull request)[^.\n]{0,60}\bdiscuss)/i],
 ];
 
@@ -166,7 +169,9 @@ export function procedureRulesIn(files: Array<{ path: string; text: string }>): 
     for (const [kind, re] of PROCEDURE_PATTERNS) {
       if (out.some((r) => r.kind === kind)) continue;
       const m = re.exec(body);
-      if (m) out.push({ kind, path, text: paragraphAround(raw, m.index, m[0].length) });
+      // A PR template's steps sit in "<!-- … -->" (FastAPI's org template); quoted without the markers.
+      // An agent directive keeps them: that it is hidden is part of what the user is told.
+      if (m) out.push({ kind, path, text: paragraphAround(raw, m.index, m[0].length).replace(/^<!--\s*/, "").replace(/\s*-->$/, "") });
     }
   }
   return out;

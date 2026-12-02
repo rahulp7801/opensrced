@@ -114,6 +114,8 @@ const DISCLOSE_PATTERNS = [
   new RegExp(String.raw`\b${AI}\b[^.\n]{0,60}?\b(?:are|is|be)\s+(?:credited|attributed|acknowledged)\b`, "i"),
   // vite's PR template: "If you have used AI:\n\n- Read the AI Policy at …\n- Disclose and describe how you have reviewed its code".
   new RegExp(String.raw`(?<=\b(?:if|when)\s+you\s+(?:have\s+)?(?:used?|rel(?:y|ied)\s+on)\s+(?:an?\s+)?${AI}[^\n]{0,30}:[ \t\r]*\n(?:[ \t\r]*\n|[ \t]*[-*+]\s[^\n]*\n){0,6}[ \t]*[-*+]\s+)(?:disclose|declare|mention|state)\b`, "i"),
+  // FastAPI's org PR template: "## AI Disclaimer\n\n<!-- If using AI, write here the prompt and model used -->".
+  new RegExp(String.raw`\bif\s+(?:using|you\s+used?)\s+${AI}\b[^.\n]{0,20}?\s(?:write|add|include|paste|list|describe)\b`, "i"),
   // aiohttp's AGENTS.md: "- **Disclosure.** One plain line at the bottom: `Drafted with <agent name and version>; …`" (quoted from after the label).
   new RegExp(String.raw`(?<=(?:^|\n)[ \t]*(?:[-*+][ \t]+)?\*\*(?:AI[ \t]+)?disclosure[.:]?\*\*:?[ \t]*)[^\n]{0,120}?\b(?:agents?|${AI}|model|drafted)\b`, "i"),
   // textual's AI_POLICY.md: "The Pull Request must identify itself as AI generated, including the name of the agent used."
@@ -170,7 +172,8 @@ function sentenceAround(text: string, index: number): string {
     else { end = m[0].startsWith(".") ? m.index + 1 : m.index; break; }
   }
   // A list item is quoted without its bullet or box (pytest's PR template: "- [ ] If AI agents were used, …").
-  return text.slice(start, end).replace(/\s+/g, " ").trim().replace(/^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "").slice(0, 300);
+  // Nor its HTML comment markers (a PR template's instructions sit in "<!-- … -->").
+  return text.slice(start, end).replace(/\s+/g, " ").trim().replace(/^<!--\s*|\s*-->$/g, "").replace(/^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, "").slice(0, 300);
 }
 
 /** Classify one document's stance on AI contributions. A ban wins over a

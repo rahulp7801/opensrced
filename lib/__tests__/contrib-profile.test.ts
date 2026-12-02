@@ -108,6 +108,10 @@ test("classifyAiPolicy: hard-wrapped policies are read a sentence at a time (Nod
   const pipTools = "### LLM Generated Contributions\n\nContributors are free to use whatever tools they like, but we have some\nadditional guidance for LLM-assisted contributions.\n\nWhen interacting in pip-tools spaces, do not use LLMs to speak for you, except for translation or grammar edits.\n\nThe use of agents which write code and submit pull requests without human review\nis not permitted.\n";
   assert.deepEqual(classifyAiPolicy(pipTools), { stance: "welcome", excerpt: "Contributors are free to use whatever tools they like, but we have some additional guidance for LLM-assisted contributions." });
   assert.equal(classifyAiPolicy("You are free to use any tool you like.").stance, "unknown", "no AI named");
+  // FastAPI's org PR template: the instruction sits in an HTML comment under "## AI Disclaimer".
+  assert.deepEqual(classifyAiPolicy("## AI Disclaimer\n\n<!-- If using AI, write here the prompt and model used -->\n\n## Checklist"),
+    { stance: "disclose", excerpt: "If using AI, write here the prompt and model used" });
+  assert.equal(classifyAiPolicy("If using AI art in docs, please credit the artist.").stance, "unknown");
   // aiohttp's AGENTS.md: a bold "Disclosure." label on a list item.
   const aiohttp = "- **Draft.** Use `gh pr create --draft`.\n- **Disclosure.** One plain line at the bottom: `Drafted with <agent name and version>; reviewed by <human handle>.`\n- **No `Co-Authored-By:`** LLM trailers in commits or PR body.\n";
   assert.deepEqual(classifyAiPolicy(aiohttp), { stance: "disclose", excerpt: "One plain line at the bottom: `Drafted with <agent name and version>; reviewed by <human handle>.`" });

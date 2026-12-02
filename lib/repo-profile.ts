@@ -70,9 +70,11 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *      a guide quote drops a closing "Also, please read:": eslint; a review quote drops bold "**": hatch;
  *  39: a PR a maintainer closed without a word is "closed_silently", said under why PRs get closed: pre-commit;
  *      "free to use whatever tools they like, … LLM-assisted contributions" is a welcome: pip-tools;
- *      a bold "**Disclosure.**" item in AGENTS.md is a disclosure rule: aiohttp),
+ *      a bold "**Disclosure.**" item in AGENTS.md is a disclosure rule: aiohttp;
+ *  40: "start with a GitHub Discussion", "once a team member asks you to open a PR" and "If using AI, write here
+ *      the prompt and model used" are read, quoted without HTML comment markers: FastAPI's org PR template),
  *  so a stored profile isn't served with the old verdict for up to a day. */
-export const PROFILE_RULES = 39;
+export const PROFILE_RULES = 40;
 
 /** The longest quote a finding carries. */
 const QUOTE_MAX = 200;

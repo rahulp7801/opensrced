@@ -186,6 +186,7 @@ const REQUESTS: Array<[string, string | null]> = [
   ["Please, note the review comments below, and try to fix it. Could you also add a test for the empty case?", "Could you also add a test for the empty case?"],
   ["Please address the comments about naming in the parser module and the exported types, then we can merge it.", "Please address the comments about naming in the parser module and the exported types, then we can merge it."],
   ["Please, remove the test.", "Please, remove the test."],
+  ["Please change the things mentioned in comments.", null],
   // textual: a pointer at the link that follows says nothing on its own.
   ["Please read the following before submitting further PRs.\n\nhttps://github.com/Textualize/textual/blob/main/AI_POLICY.md", null],
   // httpx: an invitation isn't an ask; an ask beside one still is.

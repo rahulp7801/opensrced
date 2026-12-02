@@ -66,7 +66,7 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *      "must identify itself as AI generated" is a disclosure rule: textual;
  *  37: a pinned Renovate dashboard isn't listed as something maintainers ask for: clap;
  *  38: "a solution has been approved by a maintainer" is an approval step: textual; an outside merge after the
- *      window softens "rarely review … right now": serde),
+ *      window softens "rarely review … right now": serde; "change the things mentioned in comments" isn't an ask: express),
  *  so a stored profile isn't served with the old verdict for up to a day. */
 export const PROFILE_RULES = 38;
 
@@ -323,7 +323,8 @@ const DANGLING = /(:|\b(through|with|like|at|to|in|on|of|for|the|a|an|following|
 /** A short ask that only points at the review thread, saying nothing on its own (bubbletea: "Please, fix those
  *  and it is good to go!", "Please, note the review comments below, and try to fix it."). */
 // textual #6637: "Please read the following before submitting further PRs." (a link to its AI policy follows).
-const POINTS_AT_THREAD = /\b(?:fix|address|resolve|apply|note|check|look at)\s+(?:those|these|them|the\s+(?:review\s+)?(?:comments?|suggestions?|feedback|notes?)(?:\s+(?:below|above))?)\b|\bthe\s+following\b/i;
+// express #7459: "Please change the things mentioned in comments."
+const POINTS_AT_THREAD = /\b(?:fix|address|resolve|apply|note|check|look at|change)\s+(?:those|these|them|the\s+(?:review\s+)?(?:comments?|suggestions?|feedback|notes?)(?:\s+(?:below|above))?|the\s+things?\s+(?:mentioned|noted|pointed\s+out))\b|\bthe\s+following\b/i;
 const POINTER_MAX_WORDS = 12;
 /** "Please feel free to …" invites, it doesn't ask (httpx, closing a PR: "if you're interested in the `hip`
  *  redesign, please feel free to get involved"). Dropped before ASKING looks, so another ask in the sentence still counts. */

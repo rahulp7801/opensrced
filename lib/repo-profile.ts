@@ -66,7 +66,8 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *      "must identify itself as AI generated" is a disclosure rule: textual;
  *  37: a pinned Renovate dashboard isn't listed as something maintainers ask for: clap;
  *  38: "a solution has been approved by a maintainer" is an approval step: textual; an outside merge after the
- *      window softens "rarely review … right now": serde; "change the things mentioned in comments" isn't an ask: express),
+ *      window softens "rarely review … right now": serde; "change the things mentioned in comments" isn't an ask: express;
+ *      a guide quote drops a closing "Also, please read:": eslint),
  *  so a stored profile isn't served with the old verdict for up to a day. */
 export const PROFILE_RULES = 38;
 

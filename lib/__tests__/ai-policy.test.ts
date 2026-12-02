@@ -342,6 +342,10 @@ test("claRuleIn: a Contributor License Agreement to sign is quoted; a word insid
   assert.deepEqual(claRuleIn([{ path: "CONTRIBUTING.md", text: "Run the tests." }, { path: "CONTRIBUTING.md", text: redis }]),
     { path: "CONTRIBUTING.md", text: redis.replace(/\s+/g, " ") });
   assert.ok(claRuleIn([{ path: "CONTRIBUTING.md", text: "Before we can merge, please sign our CLA." }]));
+  // eslint: the paragraph's closing "Also, please read:" points at the next one and isn't quoted.
+  const eslint = "In order to submit code or documentation to an ESLint project, you’ll be asked to sign our CLA when you send your first pull request. (Read more about the OpenJS Foundation CLA process at <https://cla.openjsf.org/>.) Also, please read:\n\n- the guide";
+  assert.equal(claRuleIn([{ path: "CONTRIBUTING.md", text: eslint }])?.text, "In order to submit code or documentation to an ESLint project, you’ll be asked to sign our CLA when you send your first pull request. (Read more about the OpenJS Foundation CLA process at <https://cla.openjsf.org/>.)");
+  assert.equal(claRuleIn([{ path: "CONTRIBUTING.md", text: "Welcome. Please sign the CLA:\n\n- link" }])?.text, "Welcome. Please sign the CLA:", "the match is in the lead-in");
   // Angular: the table of contents links "Signing the CLA"; the section is what's quoted.
   assert.match(claRuleIn([{ path: "CONTRIBUTING.md", text: "- [Signing the CLA](#cla)\n\n## <a name=\"cla\"></a> Signing the CLA\n\nPlease sign our Contributor License Agreement (CLA) before sending pull requests." }])?.text ?? "", /^Please sign our Contributor License Agreement/);
   assert.ok(claRuleIn([{ path: ".github/pull_request_template.md", text: "[![CLA assistant](https://cla-assistant.io/readme/badge/x/y)]" }]));

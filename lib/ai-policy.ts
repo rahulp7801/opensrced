@@ -125,7 +125,11 @@ function paragraphAround(text: string, index: number, matchLength: number): stri
     start = m.index + m[0].length;
   }
   const head = text.slice(start, index).replace(/\s+/g, " ").trimStart();
-  const para = (head + text.slice(index, end).replace(/\s+/g, " ")).trim();
+  let para = (head + text.slice(index, end).replace(/\s+/g, " ")).trim();
+  // A closing lead-in to what follows says nothing on its own (eslint's CLA paragraph: "… CLA process …) Also, please read:"),
+  // unless the match is in it.
+  const lead = /(?<=[.!?)])\s+[^.!?:]*:$/.exec(para);
+  if (lead && lead.index >= head.length + matchLength) para = para.slice(0, lead.index);
   if (para.length <= DIRECTIVE_CHARS) return para;
   let from = head.lastIndexOf(". ") + 1; // 0 when the match is in the first sentence
   if (head.length - from + matchLength > DIRECTIVE_CHARS) from = head.length;

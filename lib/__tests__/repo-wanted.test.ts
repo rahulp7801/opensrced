@@ -16,7 +16,7 @@ const LABELS: Array<[string, boolean]> = [
   ["good first issue", true], ["Good First Issue", true], ["good-first-issue", true], ["good second issue", true],
   ["first-timers-only", true], ["contributions welcome", true], ["PR welcome", true], ["PRs welcome", true],
   ["status: accepted", true], ["accepted", true], ["easy", true], ["difficulty: easy", true], ["Easy Fix", true],
-  ["beginner-friendly", true], ["up-for-grabs", true], ["open for pull requests", true], ["open-for-contributions", true],
+  ["beginner-friendly", true], ["up-for-grabs", true], ["open for pull requests", true], ["open-for-contributions", true], ["Needs contributor", true], ["needs-volunteer", true],
   ["hacktoberfest-accepted", false], ["hacktoberfest", false], ["bug", false], ["Needs Tests", false],
   ["feedback wanted", false], ["easy-to-reproduce", false], ["not accepted", false], ["", false],
 ];

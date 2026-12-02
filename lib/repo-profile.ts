@@ -72,9 +72,10 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *      "free to use whatever tools they like, … LLM-assisted contributions" is a welcome: pip-tools;
  *      a bold "**Disclosure.**" item in AGENTS.md is a disclosure rule: aiohttp;
  *  40: "start with a GitHub Discussion", "once a team member asks you to open a PR" and "If using AI, write here
- *      the prompt and model used" are read, quoted without HTML comment markers: FastAPI's org PR template),
+ *      the prompt and model used" are read, quoted without HTML comment markers: FastAPI's org PR template;
+ *  41: "Needs contributor" is an invitation label: bottle),
  *  so a stored profile isn't served with the old verdict for up to a day. */
-export const PROFILE_RULES = 40;
+export const PROFILE_RULES = 41;
 
 /** The longest quote a finding carries. */
 const QUOTE_MAX = 200;

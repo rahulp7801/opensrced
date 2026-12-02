@@ -61,6 +61,11 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["AI-generated", { maintainerSays: ["This looks AI-generated; we don't accept these."] }, "ai_generated"],
   ["textual: an AI policy violation", { maintainerSays: ["Your PR has been closed due to a AI policy violation.\n\nPlease read the following before submitting further PRs.\n\nhttps://github.com/Textualize/textual/blob/main/AI_POLICY.md"] }, "ai_generated"],
   ["violates the AI policy", { maintainerSays: ["Closing: this violates our AI policy."] }, "ai_generated"],
+  // marshmallow: most outside PRs are closed with a pointer to the org's AI policy.
+  ["marshmallow: see our AI policy", { maintainerSays: ["please see our [AI policy](https://github.com/marshmallow-code/.github/blob/main/AI_POLICY.md)"] }, "ai_generated"],
+  ["marshmallow: the policy's link alone", { maintainerSays: ["https://github.com/marshmallow-code/.github/blob/main/AI_POLICY.md"] }, "ai_generated"],
+  ["marshmallow: warned before", { maintainerSays: ["you've already been warned by a maintainer about our AI policy. reported to GitHub"] }, "ai_generated"],
+  ["an AI policy that welcomes it is no reason", { maintainerSays: ["Our AI policy is fine with this, thanks."] }, "unexplained"],
   ["fastapi: PRs only when requested", { maintainerSays: ["@x, thanks, but please follow the rules of the repository.\n\nWe ask people to only open PRs when it's explicitly requested by maintainers.\n\n> Please start with a GitHub Discussion."] }, "discuss_first"],
   ["failing CI", { maintainerSays: ["Tests are failing, closing for now."] }, "failing_checks"],
   // ripgrep: taking another PR instead, and the ways a maintainer says no.
@@ -204,6 +209,8 @@ const REQUESTS: Array<[string, string | null]> = [
   // httpx: an invitation isn't an ask; an ask beside one still is.
   ["(And, thank you @akx!... if you're interested in the `hip` redesign, please feel free to get involved)", null],
   ["Please feel free to ping me, and could you add a changelog entry?", "Please feel free to ping me, and could you add a changelog entry?"],
+  ["Here's how we could do that. Would you like to give it a go?", null],
+  ["Would you like to add a test for it?", "Would you like to add a test for it?"],
 ];
 for (const [text, expected] of REQUESTS) {
   test(`requestIn: ${JSON.stringify(text.slice(0, 40))} → ${expected === null ? "none" : "the sentence"}`, () => assert.equal(requestIn(text), expected));

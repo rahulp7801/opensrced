@@ -76,9 +76,10 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *  41: "Needs contributor" is an invitation label: bottle;
  *  42: "only open PRs when it's explicitly requested" is a discuss-first close, "Please see <link>" isn't an ask: fastapi;
  *  43: an invited issue an open PR here mentions isn't free, as find_issues says: bottle;
- *  44: ...read from the open PRs themselves, since the server's token sees no cross-references: bottle),
+ *  44: ...read from the open PRs themselves, since the server's token sees no cross-references: bottle;
+ *  45: "please see our AI policy" closes are AI closes, "would you like to give it a go?" isn't an ask: marshmallow),
  *  so a stored profile isn't served with the old verdict for up to a day. */
-export const PROFILE_RULES = 44;
+export const PROFILE_RULES = 45;
 
 /** The longest quote a finding carries. */
 const QUOTE_MAX = 200;
@@ -251,7 +252,7 @@ const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
   // pydantic's bot: "You do not have permission to open a PR without being assigned to the issue".
   ["not_assigned", /(without being assigned|not assigned to (the|this) issue|must be assigned|bypass(ing)? (the )?issue assignment|assign(ed)? (yourself|to the issue) (first|before)|claim the issue first)/i],
   // textual #6637: "Your PR has been closed due to a AI policy violation."
-  ["ai_generated", /\b(ai[- ]generated|llm[- ]generated|generated (by|with) (an? )?(ai|llm|chatgpt|copilot|claude)|chatgpt|ai slop|slop|ai[- ]polic(y|ies) violation|violat(es|ed|ing|ion of) (the |our |this project'?s )?ai[- ]polic(y|ies))\b/i],
+  ["ai_generated", /\b(ai[- ]generated|llm[- ]generated|generated (by|with) (an? )?(ai|llm|chatgpt|copilot|claude)|chatgpt|ai slop|slop|ai[- ]polic(y|ies) violation|violat(es|ed|ing|ion of) (the |our |this project'?s )?ai[- ]polic(y|ies)|(see|read|follow|review|check|consult|refer to) (our|the|this project'?s) \[?ai[- ]polic(y|ies)|warned (\w+ ){0,4}about (our|the) ai[- ]polic(y|ies)|ai_policy\.md)\b/i],
   // pyjanitor #1743: "i'm already working on this".
   ["in_progress", /\b(already (been )?working on (this|it|that)|already (being worked on|in progress)|(i|we) (already )?have (a|an open) (pr|fix|branch) for (this|it))\b/i],
   // ripgrep: "I'm going to take https://github.com/BurntSushi/ripgrep/pull/3491 instead".
@@ -340,7 +341,8 @@ const POINTS_AT_THREAD = /\b(?:fix|address|resolve|apply|note|check|look at|chan
 const POINTER_MAX_WORDS = 12;
 /** "Please feel free to …" invites, it doesn't ask (httpx, closing a PR: "if you're interested in the `hip`
  *  redesign, please feel free to get involved"). Dropped before ASKING looks, so another ask in the sentence still counts. */
-const INVITATION = /\bplease,?\s+feel free\b/gi;
+// marshmallow #3032: "Would you like to give it a go?" offers the work, it asks nothing of the PR.
+const INVITATION = /\bplease,?\s+feel free\b|\b(?:would|do) you (?:like|want|care) to (?:give it a (?:go|try|shot)|have a go|take (?:a stab|it on|this on))\b/gi;
 
 /** The first sentence in a comment that asks the contributor for something, verbatim, or null. Exported for tests. */
 export function requestIn(text: string): string | null {

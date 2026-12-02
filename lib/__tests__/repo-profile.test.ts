@@ -847,3 +847,15 @@ for (const [name, [merged, of], [silent, silentOf], expected] of UNREVIEWED) {
     }
   });
 }
+
+test("profileFindings: an outside merge after the window softens \"rarely review … right now\" (serde)", () => {
+  const p = summarizeProfile("acme/app", []);
+  p.window = { ...p.window, prs: 19, to: "2026-11-02T10:00:00Z" };
+  p.outside.merged = { count: 0, of: 19, examples: [] };
+  p.outside.unanswered = { count: 17, of: 19, examples: [] };
+  const start = () => profileFindings(p).find((f) => f.section === "start" && /unreviewed|rarely review/.test(f.text))?.text ?? "";
+  p.lastOutsideMerge = { at: "2026-11-24T07:13:16Z", url: "https://github.com/serde-rs/serde/pull/3133", checked: 30 };
+  assert.match(start(), /^Outside PRs mostly go unreviewed here, though one was merged on 24 November 2026: 17 of 19 opened .* and 0 were merged\./);
+  p.lastOutsideMerge = { at: "2024-04-12T00:00:00Z", url: null, checked: 30 };
+  assert.match(start(), /^Maintainers rarely review outside PRs here right now: 17 of 19/);
+});

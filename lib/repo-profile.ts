@@ -64,9 +64,11 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *      discuss-first, "open for pull requests" an invitation: sqlalchemy;
  *  36: an "AI policy violation" close is an AI close, "read the following" isn't an ask, an AI_POLICY.md's
  *      "must identify itself as AI generated" is a disclosure rule: textual;
- *  37: a pinned Renovate dashboard isn't listed as something maintainers ask for: clap),
+ *  37: a pinned Renovate dashboard isn't listed as something maintainers ask for: clap;
+ *  38: "a solution has been approved by a maintainer" is an approval step: textual; an outside merge after the
+ *      window softens "rarely review … right now": serde),
  *  so a stored profile isn't served with the old verdict for up to a day. */
-export const PROFILE_RULES = 37;
+export const PROFILE_RULES = 38;
 
 /** The longest quote a finding carries. */
 const QUOTE_MAX = 200;
@@ -737,7 +739,10 @@ export function profileFindings(p: RepoProfile): Finding[] {
   if (p.outside.merged.of >= MIN_SAMPLE && silent && silent.of > 0
     && p.outside.merged.count <= p.outside.merged.of * UNREVIEWED_MERGED_MAX && silent.count >= silent.of * UNREVIEWED_SILENT_MIN) {
     const merged = p.outside.merged.count;
-    out.push({ section: "start", text: `Maintainers rarely review outside PRs here right now: ${silent.count} of ${silent.of} opened ${when} got no comment or review from a maintainer, and ${merged} ${merged === 1 ? "was" : "were"} merged. Before starting, ask on the issue whether a fix would be reviewed.`, examples: silent.examples });
+    // serde: none of the cohort merged, but an outside PR was merged a week ago: "right now" would overstate it.
+    const since = p.lastOutsideMerge?.at && p.window.to && p.lastOutsideMerge.at > p.window.to ? p.lastOutsideMerge.at : null;
+    const lead = since ? `Outside PRs mostly go unreviewed here, though one was merged on ${dateText(since)}` : "Maintainers rarely review outside PRs here right now";
+    out.push({ section: "start", text: `${lead}: ${silent.count} of ${silent.of} opened ${when} got no comment or review from a maintainer, and ${merged} ${merged === 1 ? "was" : "were"} merged. Before starting, ask on the issue whether a fix would be reviewed.`, examples: silent.examples });
   }
   const ai = p.aiPolicy;
   const quote = (x: RepoAiPolicy) => x.source ? ` (${x.source}${x.evidence ? `: "${clipAtWord(x.evidence, QUOTE_MAX)}"` : ""})` : "";

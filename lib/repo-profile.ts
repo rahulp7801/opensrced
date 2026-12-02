@@ -61,9 +61,11 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *  33: a quoted remark leaves out the heading above it: pytest;
  *  34: "the thoughtful use of AI" is a welcome, an "If you have used AI:" checklist's "Disclose …" a disclosure rule: vite;
  *  35: "Gerrit review … has been **merged**" is a merge, a PR gate's "accepts pull requests only for issues …" is
- *      discuss-first, "open for pull requests" an invitation: sqlalchemy),
+ *      discuss-first, "open for pull requests" an invitation: sqlalchemy;
+ *  36: an "AI policy violation" close is an AI close, "read the following" isn't an ask, an AI_POLICY.md's
+ *      "must identify itself as AI generated" is a disclosure rule: textual),
  *  so a stored profile isn't served with the old verdict for up to a day. */
-export const PROFILE_RULES = 35;
+export const PROFILE_RULES = 36;
 
 /** The longest quote a finding carries. */
 const QUOTE_MAX = 200;
@@ -235,7 +237,8 @@ type PatternReason = Exclude<CloseReason, "author_withdrew" | "author_withdrew_a
 const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
   // pydantic's bot: "You do not have permission to open a PR without being assigned to the issue".
   ["not_assigned", /(without being assigned|not assigned to (the|this) issue|must be assigned|bypass(ing)? (the )?issue assignment|assign(ed)? (yourself|to the issue) (first|before)|claim the issue first)/i],
-  ["ai_generated", /\b(ai[- ]generated|llm[- ]generated|generated (by|with) (an? )?(ai|llm|chatgpt|copilot|claude)|chatgpt|ai slop|slop)\b/i],
+  // textual #6637: "Your PR has been closed due to a AI policy violation."
+  ["ai_generated", /\b(ai[- ]generated|llm[- ]generated|generated (by|with) (an? )?(ai|llm|chatgpt|copilot|claude)|chatgpt|ai slop|slop|ai[- ]polic(y|ies) violation|violat(es|ed|ing|ion of) (the |our |this project'?s )?ai[- ]polic(y|ies))\b/i],
   // pyjanitor #1743: "i'm already working on this".
   ["in_progress", /\b(already (been )?working on (this|it|that)|already (being worked on|in progress)|(i|we) (already )?have (a|an open) (pr|fix|branch) for (this|it))\b/i],
   // ripgrep: "I'm going to take https://github.com/BurntSushi/ripgrep/pull/3491 instead".
@@ -316,7 +319,8 @@ const DANGLING = /(:|\b(through|with|like|at|to|in|on|of|for|the|a|an|following|
 
 /** A short ask that only points at the review thread, saying nothing on its own (bubbletea: "Please, fix those
  *  and it is good to go!", "Please, note the review comments below, and try to fix it."). */
-const POINTS_AT_THREAD = /\b(?:fix|address|resolve|apply|note|check|look at)\s+(?:those|these|them|the\s+(?:review\s+)?(?:comments?|suggestions?|feedback|notes?)(?:\s+(?:below|above))?)\b/i;
+// textual #6637: "Please read the following before submitting further PRs." (a link to its AI policy follows).
+const POINTS_AT_THREAD = /\b(?:fix|address|resolve|apply|note|check|look at)\s+(?:those|these|them|the\s+(?:review\s+)?(?:comments?|suggestions?|feedback|notes?)(?:\s+(?:below|above))?)\b|\bthe\s+following\b/i;
 const POINTER_MAX_WORDS = 12;
 /** "Please feel free to …" invites, it doesn't ask (httpx, closing a PR: "if you're interested in the `hip`
  *  redesign, please feel free to get involved"). Dropped before ASKING looks, so another ask in the sentence still counts. */

@@ -59,6 +59,8 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["out of scope", { maintainerSays: ["This is out of scope for the project."] }, "out_of_scope"],
   ["stale bot", { comments: { nodes: [say("This PR is stale because it has had no activity.", BOT)] } }, "stale"],
   ["AI-generated", { maintainerSays: ["This looks AI-generated; we don't accept these."] }, "ai_generated"],
+  ["textual: an AI policy violation", { maintainerSays: ["Your PR has been closed due to a AI policy violation.\n\nPlease read the following before submitting further PRs.\n\nhttps://github.com/Textualize/textual/blob/main/AI_POLICY.md"] }, "ai_generated"],
+  ["violates the AI policy", { maintainerSays: ["Closing: this violates our AI policy."] }, "ai_generated"],
   ["failing CI", { maintainerSays: ["Tests are failing, closing for now."] }, "failing_checks"],
   // ripgrep: taking another PR instead, and the ways a maintainer says no.
   ["taking another PR instead", { maintainerSays: ["I'm going to take https://github.com/BurntSushi/ripgrep/pull/3491 instead. Note also the unrelated changes."] }, "duplicate"],
@@ -184,6 +186,8 @@ const REQUESTS: Array<[string, string | null]> = [
   ["Please, note the review comments below, and try to fix it. Could you also add a test for the empty case?", "Could you also add a test for the empty case?"],
   ["Please address the comments about naming in the parser module and the exported types, then we can merge it.", "Please address the comments about naming in the parser module and the exported types, then we can merge it."],
   ["Please, remove the test.", "Please, remove the test."],
+  // textual: a pointer at the link that follows says nothing on its own.
+  ["Please read the following before submitting further PRs.\n\nhttps://github.com/Textualize/textual/blob/main/AI_POLICY.md", null],
   // httpx: an invitation isn't an ask; an ask beside one still is.
   ["(And, thank you @akx!... if you're interested in the `hip` redesign, please feel free to get involved)", null],
   ["Please feel free to ping me, and could you add a changelog entry?", "Please feel free to ping me, and could you add a changelog entry?"],

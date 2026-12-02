@@ -81,7 +81,7 @@ function matching(dir: string, sub: string, re: RegExp): string[] {
 const AI = String.raw`(?:AI|A\.I\.|LLM|large language model|artificial intelligence|generative|machine[- ]generated|ChatGPT|Copilot|Claude)`;
 
 const BAN_PATTERNS = [
-  new RegExp(String.raw`(?:do not|don't|will not|won't|cannot|can't|no longer|never)\s+(?:accept|merge|allow|permit|take)\b[^.\n]{0,80}?\b${AI}`, "i"),
+  new RegExp(String.raw`(?:do not|don't|does not|doesn't|will not|won't|cannot|can't|no longer|never)\s+(?:accept|merge|allow|permit|take)s?\b[^.\n]{0,80}?\b${AI}`, "i"),
   new RegExp(String.raw`\b${AI}[- ]?(?:generated|written|authored|created|produced|assisted)?\b[^.\n]{0,80}?\b(?:(?:are|is|will be)\s+(?:not\s+(?:accepted|allowed|permitted|welcome)|prohibited|forbidden|banned|rejected|closed))`, "i"),
   new RegExp(String.raw`\b(?:prohibit|ban|forbid|reject)s?\b[^.\n]{0,40}?\b${AI}[- ]?(?:generated|written|assisted)`, "i"),
   // Gentoo: "It is expressly forbidden to contribute ... content ... created with the assistance of ... AI tools."
@@ -114,6 +114,8 @@ const DISCLOSE_PATTERNS = [
   new RegExp(String.raw`\b${AI}\b[^.\n]{0,60}?\b(?:are|is|be)\s+(?:credited|attributed|acknowledged)\b`, "i"),
   // vite's PR template: "If you have used AI:\n\n- Read the AI Policy at …\n- Disclose and describe how you have reviewed its code".
   new RegExp(String.raw`(?<=\b(?:if|when)\s+you\s+(?:have\s+)?(?:used?|rel(?:y|ied)\s+on)\s+(?:an?\s+)?${AI}[^\n]{0,30}:[ \t\r]*\n(?:[ \t\r]*\n|[ \t]*[-*+]\s[^\n]*\n){0,6}[ \t]*[-*+]\s+)(?:disclose|declare|mention|state)\b`, "i"),
+  // textual's AI_POLICY.md: "The Pull Request must identify itself as AI generated, including the name of the agent used."
+  new RegExp(String.raw`\b(?:identify|mark|flag|tag)\s+(?:itself|themselves|it|them)\s+as\s+(?:being\s+)?${AI}`, "i"),
 ];
 
 // A project that says AI help is welcome (Pydantic: "We welcome the use of AI when
@@ -124,6 +126,8 @@ const WELCOME_PATTERNS = [
   new RegExp(String.raw`\bwe\s+(?:welcome|accept|allow|encourage|support)\s+(?:the\s+(?:\w+\s+)?use\s+of\s+|using\s+)?${AI}`, "i"),
   // pytest: "We welcome contributions from all developers, including those who use AI/LLM tools".
   new RegExp(String.raw`\bwe\s+(?:welcome|accept)\s+contributions\b[^.\n]{0,60}?\b(?:who|that)\s+use\s+${AI}`, "i"),
+  // textual: "This project accepts AI generated Pull Requests, as long as the following guidelines are met."
+  new RegExp(String.raw`\b(?:project|we)\s+(?:accepts?|welcomes?|allows?)\s+${AI}[- ]?(?:generated|assisted|written)?\s+(?:contributions?|pull requests?|PRs?|code|patches)\b`, "i"),
   new RegExp(String.raw`\b${AI}[- ]?(?:assisted|generated)?\s+(?:contributions?|pull requests?|PRs?|code)\s+(?:are|is)\s+(?:welcome|allowed|accepted|fine|ok(?:ay)?)\b`, "i"),
   // ripgrep and uv: "Using AI (i.e., LLMs) as tools for coding is welcome."
   new RegExp(String.raw`\b(?:using|use\s+of)\s+${AI}\b[^\n]{0,60}?\b(?:is|are)\s+(?:welcome|allowed|fine|ok(?:ay)?|encouraged)\b`, "i"),

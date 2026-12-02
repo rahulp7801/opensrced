@@ -98,6 +98,12 @@ test("classifyAiPolicy: hard-wrapped policies are read a sentence at a time (Nod
   assert.equal(classifyAiPolicy("- Only submit code you fully understand and have tested.\n- Low-quality AI content will be closed immediately.").stance, "welcome");
   assert.equal(classifyAiPolicy("## Note on use of AI, agents and bots ##\n\nGetting help is fine.").stance, "unknown", "a heading isn't a disclosure rule");
   assert.equal(classifyAiPolicy("- Add a brief disclaimer noting AI-agent involvement in the contribution.").stance, "disclose", "LangChain");
+  // textual's AI_POLICY.md: accepts AI PRs on conditions, one of which is disclosure.
+  const textual = "This project accepts AI generated Pull Requests, as long as the following guidelines are met.\n\n- The Pull Request must fill in the repository's pull request template.\n- The Pull Request must identify itself as AI generated, including the name of the agent used.\n- The Pull Request must link to a issue or discussion where a solution has been approved by a maintainer (@willmcgugan).\n";
+  assert.deepEqual(classifyAiPolicy(textual), { stance: "disclose", excerpt: "The Pull Request must identify itself as AI generated, including the name of the agent used." });
+  assert.equal(classifyAiPolicy(textual.split("\n\n")[0]).stance, "welcome");
+  assert.equal(classifyAiPolicy("This project no longer accepts AI generated pull requests.").stance, "ban");
+  assert.equal(classifyAiPolicy("The project does not accept AI-generated code.").stance, "ban");
   assert.equal(classifyAiPolicy("#### AI Assistance Disclosure (REQUIRED)\n<!-- Select exactly ONE of the following: -->").stance, "disclose", "Django");
   // git's SubmittingPatches: "slop" here describes what's rejected, not a quality condition.
   assert.equal(classifyAiPolicy("To avoid these issues, we will reject anything that looks AI\ngenerated, that sounds overly formal or bloated, that looks like AI\nslop, that looks good on the surface but makes no sense.").stance, "ban");

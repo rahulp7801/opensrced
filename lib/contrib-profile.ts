@@ -114,6 +114,8 @@ const DISCLOSE_PATTERNS = [
   new RegExp(String.raw`\b${AI}\b[^.\n]{0,60}?\b(?:are|is|be)\s+(?:credited|attributed|acknowledged)\b`, "i"),
   // vite's PR template: "If you have used AI:\n\n- Read the AI Policy at …\n- Disclose and describe how you have reviewed its code".
   new RegExp(String.raw`(?<=\b(?:if|when)\s+you\s+(?:have\s+)?(?:used?|rel(?:y|ied)\s+on)\s+(?:an?\s+)?${AI}[^\n]{0,30}:[ \t\r]*\n(?:[ \t\r]*\n|[ \t]*[-*+]\s[^\n]*\n){0,6}[ \t]*[-*+]\s+)(?:disclose|declare|mention|state)\b`, "i"),
+  // aiohttp's AGENTS.md: "- **Disclosure.** One plain line at the bottom: `Drafted with <agent name and version>; …`" (quoted from after the label).
+  new RegExp(String.raw`(?<=(?:^|\n)[ \t]*(?:[-*+][ \t]+)?\*\*(?:AI[ \t]+)?disclosure[.:]?\*\*:?[ \t]*)[^\n]{0,120}?\b(?:agents?|${AI}|model|drafted)\b`, "i"),
   // textual's AI_POLICY.md: "The Pull Request must identify itself as AI generated, including the name of the agent used."
   new RegExp(String.raw`\b(?:identify|mark|flag|tag)\s+(?:itself|themselves|it|them)\s+as\s+(?:being\s+)?${AI}`, "i"),
 ];

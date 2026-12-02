@@ -69,7 +69,8 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *      window softens "rarely review … right now": serde; "change the things mentioned in comments" isn't an ask: express;
  *      a guide quote drops a closing "Also, please read:": eslint; a review quote drops bold "**": hatch;
  *  39: a PR a maintainer closed without a word is "closed_silently", said under why PRs get closed: pre-commit;
- *      "free to use whatever tools they like, … LLM-assisted contributions" is a welcome: pip-tools),
+ *      "free to use whatever tools they like, … LLM-assisted contributions" is a welcome: pip-tools;
+ *      a bold "**Disclosure.**" item in AGENTS.md is a disclosure rule: aiohttp),
  *  so a stored profile isn't served with the old verdict for up to a day. */
 export const PROFILE_RULES = 39;
 

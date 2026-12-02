@@ -126,6 +126,8 @@ const WELCOME_PATTERNS = [
   new RegExp(String.raw`\bwe\s+(?:welcome|accept|allow|encourage|support)\s+(?:the\s+(?:\w+\s+)?use\s+of\s+|using\s+)?${AI}`, "i"),
   // pytest: "We welcome contributions from all developers, including those who use AI/LLM tools".
   new RegExp(String.raw`\bwe\s+(?:welcome|accept)\s+contributions\b[^.\n]{0,60}?\b(?:who|that)\s+use\s+${AI}`, "i"),
+  // pip-tools: "Contributors are free to use whatever tools they like, but we have some additional guidance for LLM-assisted contributions."
+  new RegExp(String.raw`\bfree\s+to\s+use\s+(?:whatever|any)\s+tools?\b(?:[^.\n]|\n(?![ \t]*\n)){0,100}?\b${AI}`, "i"),
   // textual: "This project accepts AI generated Pull Requests, as long as the following guidelines are met."
   new RegExp(String.raw`\b(?:project|we)\s+(?:accepts?|welcomes?|allows?)\s+${AI}[- ]?(?:generated|assisted|written)?\s+(?:contributions?|pull requests?|PRs?|code|patches)\b`, "i"),
   new RegExp(String.raw`\b${AI}[- ]?(?:assisted|generated)?\s+(?:contributions?|pull requests?|PRs?|code)\s+(?:are|is)\s+(?:welcome|allowed|accepted|fine|ok(?:ay)?)\b`, "i"),

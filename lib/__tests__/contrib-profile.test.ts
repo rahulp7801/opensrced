@@ -104,6 +104,10 @@ test("classifyAiPolicy: hard-wrapped policies are read a sentence at a time (Nod
   assert.equal(classifyAiPolicy(textual.split("\n\n")[0]).stance, "welcome");
   assert.equal(classifyAiPolicy("This project no longer accepts AI generated pull requests.").stance, "ban");
   assert.equal(classifyAiPolicy("The project does not accept AI-generated code.").stance, "ban");
+  // pip-tools: tools are free, on conditions; agents with no human review aren't allowed.
+  const pipTools = "### LLM Generated Contributions\n\nContributors are free to use whatever tools they like, but we have some\nadditional guidance for LLM-assisted contributions.\n\nWhen interacting in pip-tools spaces, do not use LLMs to speak for you, except for translation or grammar edits.\n\nThe use of agents which write code and submit pull requests without human review\nis not permitted.\n";
+  assert.deepEqual(classifyAiPolicy(pipTools), { stance: "welcome", excerpt: "Contributors are free to use whatever tools they like, but we have some additional guidance for LLM-assisted contributions." });
+  assert.equal(classifyAiPolicy("You are free to use any tool you like.").stance, "unknown", "no AI named");
   assert.equal(classifyAiPolicy("#### AI Assistance Disclosure (REQUIRED)\n<!-- Select exactly ONE of the following: -->").stance, "disclose", "Django");
   // git's SubmittingPatches: "slop" here describes what's rejected, not a quality condition.
   assert.equal(classifyAiPolicy("To avoid these issues, we will reject anything that looks AI\ngenerated, that sounds overly formal or bloated, that looks like AI\nslop, that looks good on the surface but makes no sense.").stance, "ban");

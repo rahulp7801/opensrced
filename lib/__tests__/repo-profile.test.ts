@@ -61,6 +61,14 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["AI-generated", { maintainerSays: ["This looks AI-generated; we don't accept these."] }, "ai_generated"],
   ["textual: an AI policy violation", { maintainerSays: ["Your PR has been closed due to a AI policy violation.\n\nPlease read the following before submitting further PRs.\n\nhttps://github.com/Textualize/textual/blob/main/AI_POLICY.md"] }, "ai_generated"],
   ["violates the AI policy", { maintainerSays: ["Closing: this violates our AI policy."] }, "ai_generated"],
+  // black: other PRs taken instead, changes not wanted, decided in an issue first.
+  ["black: go with another PR", { maintainerSays: ["Turns out this implementation has unintended side effects, so I'll have to go with #5518"] }, "duplicate"],
+  ["black: do another PR instead", { maintainerSays: ["Let's do #5542 instead."] }, "duplicate"],
+  ["black: rather not", { maintainerSays: ["Thanks, but I'd rather not advertise demos not maintained by the core team."] }, "out_of_scope"],
+  ["black: don't want to keep it up", { maintainerSays: ["This is just an example, I don't want to keep it up to date every year."] }, "out_of_scope"],
+  ["black: decided in an issue before a PR", { maintainerSays: ["As discussed in #5260, we'd prefer to find a better heuristic that either handles all comments, or better detects pragmas without special-cases. If we decide to continue special-casing each tool, that should be decided in an issue before a PR is created."] }, "discuss_first"],
+  ["black: fixed by another PR", { maintainerSays: ["Fixed by #5390. Please avoid creating PRs for issues already with open PRs without asking first."] }, "duplicate"],
+  ["black: duplicate pending feedback", { maintainerSays: ["Duplicate of #5252, which is pending feedback on the style before it moves forward."] }, "duplicate"],
   // marshmallow: most outside PRs are closed with a pointer to the org's AI policy.
   ["marshmallow: see our AI policy", { maintainerSays: ["please see our [AI policy](https://github.com/marshmallow-code/.github/blob/main/AI_POLICY.md)"] }, "ai_generated"],
   ["marshmallow: the policy's link alone", { maintainerSays: ["https://github.com/marshmallow-code/.github/blob/main/AI_POLICY.md"] }, "ai_generated"],
@@ -379,6 +387,13 @@ test("a PR a bot closes because its change merged in Gerrit counts as merged, an
   assert.ok(profileFindings(p).some((f) => f.section === "start" && f.text.startsWith("Pull requests here are reviewed in go-review.googlesource.com")));
   // Anywhere else, no such line.
   assert.equal(summarizeProfile("acme/app", [pr(), closedPr()]).reviewedAt, null);
+});
+
+test("close reasons tied on count list a reason a maintainer gave first (black: AI callouts)", () => {
+  const unexplained = () => closedPr({ comments: { nodes: [say("Hmm.", { login: "boss" }, "MEMBER")] } });
+  const ai = () => closedPr({ comments: { nodes: [say("This PR is AI-generated.", { login: "boss" }, "MEMBER")] } });
+  const p = summarizeProfile("acme/app", [unexplained(), unexplained(), ai(), ai()]);
+  assert.deepEqual(p.closeReasons.map((r) => [r.reason, r.count]), [["ai_generated", 2], ["unexplained", 2]]);
 });
 
 test("sqlalchemy: a Gerrit merge note counts as merged; its PR gate's close is discuss-first", () => {

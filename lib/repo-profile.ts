@@ -77,9 +77,10 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *  42: "only open PRs when it's explicitly requested" is a discuss-first close, "Please see <link>" isn't an ask: fastapi;
  *  43: an invited issue an open PR here mentions isn't free, as find_issues says: bottle;
  *  44: ...read from the open PRs themselves, since the server's token sees no cross-references: bottle;
- *  45: "please see our AI policy" closes are AI closes, "would you like to give it a go?" isn't an ask: marshmallow),
+ *  45: "please see our AI policy" closes are AI closes, "would you like to give it a go?" isn't an ask: marshmallow;
+ *  46: "go with #N", "fixed by #N", "I'd rather not", "decided in an issue before a PR"; stated reasons first on ties: black),
  *  so a stored profile isn't served with the old verdict for up to a day. */
-export const PROFILE_RULES = 45;
+export const PROFILE_RULES = 46;
 
 /** The longest quote a finding carries. */
 const QUOTE_MAX = 200;
@@ -246,6 +247,8 @@ export class RepoNotFoundError extends Error {
 }
 
 type PatternReason = Exclude<CloseReason, "author_withdrew" | "author_withdrew_after_feedback" | "closed_silently" | "unexplained">;
+/** Closes nobody gave a reason for. */
+const UNSTATED = new Set<CloseReason>(["author_withdrew", "author_withdrew_after_feedback", "closed_silently", "unexplained"]);
 // Close reasons, matched against what maintainers (or a stale bot) wrote last.
 // Order matters: the first match wins.
 const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
@@ -256,18 +259,18 @@ const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
   // pyjanitor #1743: "i'm already working on this".
   ["in_progress", /\b(already (been )?working on (this|it|that)|already (being worked on|in progress)|(i|we) (already )?have (a|an open) (pr|fix|branch) for (this|it))\b/i],
   // ripgrep: "I'm going to take https://github.com/BurntSushi/ripgrep/pull/3491 instead".
-  ["duplicate", /\b(duplicate|dupe of|already (been )?(fixed|addressed|done|implemented)|superseded by|in favou?r of #?\d+|closing in favou?r|(take|taking|merge|merging|go with|going with|went with) (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+) instead)\b/i],
+  ["duplicate", /\b(duplicate|dupe of|already (been )?(fixed|addressed|done|implemented)|superseded by|in favou?r of #?\d+|closing in favou?r|(take|taking|merge|merging|go with|going with|went with|do|use|using) (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+) instead|(go|going|went) with (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+)|(fixed|addressed|resolved) (by|in) (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+))\b/i],
   // sqlalchemy's PR gate: "This project accepts pull requests only for issues that a maintainer has already marked
   // with the **open for pull requests** label. That way we can settle on an approach before anyone spends time writing code."
   // FastAPI: "We ask people to only open PRs when it's explicitly requested by maintainers."
-  ["discuss_first", /\b(only (open|submit|send) (pull requests|prs) when (it'?s |it is |they'?re )?(explicitly )?(requested|asked)|accepts? (pull requests|prs) only for issues|open an issue first|discuss(ed|ion)? (this )?(first|before)|before (opening|submitting|sending) a (pr|pull request)|needs? (an? )?(issue|discussion|design|proposal)|not (been )?(agreed|discussed))\b/i],
+  ["discuss_first", /\b(only (open|submit|send) (pull requests|prs) when (it'?s |it is |they'?re )?(explicitly )?(requested|asked)|accepts? (pull requests|prs) only for issues|open an issue first|discuss(ed|ion)? (this )?(first|before)|before (opening|submitting|sending) a (pr|pull request)|before a (pr|pull request) is (created|opened|made)|needs? (an? )?(issue|discussion|design|proposal)|not (been )?(agreed|discussed))\b/i],
   // pyjanitor #1714: "redirect the PR to pandas-flavor", "move this into the pandas flavor repo".
   ["elsewhere", /\b(redirect(ed)? (the |this )?(pr |change |pull request )?to|move (this|it|the (pr|change)) (in)?to (the )?[\w .-]{1,40}? (repo|repository|project)|belongs (upstream|in [\w.-]+ (repo|repository|project|instead))|(should|would) (go|live|be (made|fixed|done)) upstream|(fix|change|report|submit|send|open|make) (it|this|the (fix|change|pr)) upstream)\b/i],
   // pyjanitor #1722: "this function is earmarked for deprecation".
   ["deprecated", /\b((earmarked|slated|planned|scheduled|marked|up) for (deprecation|removal)|(is|are) (being )?deprecated|(will|going to) be (deprecated|removed)|on (its|their) way out)\b/i],
   // ripgrep: "not eager to maintain", "this approach is just too complicated", "not really a fan of adding …",
   // "too much of a pain for me to deal with".
-  ["out_of_scope", /\b(out of scope|won'?t fix|wontfix|not planned|not something we|we (don'?t|do not) (want|plan|intend)|not (a )?good fit|no plans to|decline|not (really )?a fan of|not eager to maintain|(don'?t|do not) want to maintain|too (complicated|complex)|too much (of a )?(pain|maintenance))\b/i],
+  ["out_of_scope", /\b(out of scope|won'?t fix|wontfix|not planned|not something we|(i|we) (don'?t|do not) (want|plan|intend)|(i|we)('d| would) rather not|not (a )?good fit|no plans to|decline|not (really )?a fan of|not eager to maintain|(don'?t|do not) want to maintain|too (complicated|complex)|too much (of a )?(pain|maintenance))\b/i],
   ["stale", /\b(stale|inactiv(e|ity)|no (recent )?(activity|response)|abandoned|closing (this )?(due to|because of) (lack|inactivity))\b/i],
   ["failing_checks", /\b(tests? (are )?fail(ing|s)?|ci (is )?(failing|red|broken)|does(n'?t| not) pass|checks? fail)\b/i],
 ];
@@ -601,7 +604,8 @@ export function summarizeProfile(repo: string, read: ProfilePr[], now = new Date
     },
     closeReasons: [...reasons.entries()]
       .map(([reason, list]) => ({ reason, count: list.length, of: closed.length, examples: list.slice(0, EXAMPLES).map((pr) => pr.url) }))
-      .sort((a, b) => b.count - a.count),
+      // On a tie, a reason a maintainer gave before a close nobody explained (black: AI callouts, 2 each).
+      .sort((a, b) => b.count - a.count || Number(UNSTATED.has(a.reason)) - Number(UNSTATED.has(b.reason))),
     reviewAsks: asks,
     outsideAsks,
     medianFirstResponseHours: timed ? round(median(responses), 1) : null,

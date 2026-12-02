@@ -74,9 +74,10 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *  40: "start with a GitHub Discussion", "once a team member asks you to open a PR" and "If using AI, write here
  *      the prompt and model used" are read, quoted without HTML comment markers: FastAPI's org PR template;
  *  41: "Needs contributor" is an invitation label: bottle;
- *  42: "only open PRs when it's explicitly requested" is a discuss-first close, "Please see <link>" isn't an ask: fastapi),
+ *  42: "only open PRs when it's explicitly requested" is a discuss-first close, "Please see <link>" isn't an ask: fastapi;
+ *  43: an invited issue an open PR here mentions isn't free, as find_issues says: bottle),
  *  so a stored profile isn't served with the old verdict for up to a day. */
-export const PROFILE_RULES = 42;
+export const PROFILE_RULES = 43;
 
 /** The longest quote a finding carries. */
 const QUOTE_MAX = 200;

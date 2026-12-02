@@ -56,6 +56,8 @@ export type WantedOpenIssue = {
   url: string; createdAt?: string;
   assignees?: { totalCount: number } | null;
   closedByPullRequestsReferences?: { totalCount: number } | null;
+  /** PRs in this repository that mention it (bottle #1329: "as announced in #1328"), as find_issues counts them. */
+  mentions?: { nodes: Array<{ isCrossRepository?: boolean; source?: { state?: string } | null }> } | null;
 };
 export type WantedLabelNode = { name: string; issues: { totalCount: number; nodes: WantedOpenIssue[] } };
 /** Open issues read per label to tell free ones from taken ones. */
@@ -157,7 +159,8 @@ export function summarizeWanted(repo: string, input: WantedInput, now = new Date
         // pyjanitor: 7 "good first issue", all from 2019–20, several assigned or with a PR already.
         // Only issues read with their assignees and linked PRs can be called free or taken.
         const known = l.issues.nodes.filter((i) => i.createdAt !== undefined && i.assignees !== undefined && i.closedByPullRequestsReferences !== undefined);
-        const isFree = (i: WantedOpenIssue) => !(i.assignees?.totalCount) && !(i.closedByPullRequestsReferences?.totalCount);
+        const isFree = (i: WantedOpenIssue) => !(i.assignees?.totalCount) && !(i.closedByPullRequestsReferences?.totalCount)
+          && !i.mentions?.nodes.some((m) => !m.isCrossRepository && m.source?.state === "OPEN");
         const free = known.filter(isFree);
         const rest = l.issues.nodes.filter((i) => !free.includes(i));
         const dates = known.map((i) => i.createdAt!).sort();
@@ -233,7 +236,7 @@ type RepoData = {
 function labelsQuery(count: number): string {
   const vars = Array.from({ length: count }, (_, i) => `, $l${i}: String!`).join("");
   const fields = Array.from({ length: count }, (_, i) =>
-    `l${i}: label(name: $l${i}) { name issues(states: OPEN, first: ${LABEL_ISSUES_READ}, orderBy: { field: CREATED_AT, direction: DESC }) { totalCount nodes { url createdAt assignees { totalCount } closedByPullRequestsReferences(first: 1, includeClosedPrs: false) { totalCount } } } }`).join("\n    ");
+    `l${i}: label(name: $l${i}) { name issues(states: OPEN, first: ${LABEL_ISSUES_READ}, orderBy: { field: CREATED_AT, direction: DESC }) { totalCount nodes { url createdAt assignees { totalCount } closedByPullRequestsReferences(first: 1, includeClosedPrs: false) { totalCount } mentions: timelineItems(itemTypes: [CROSS_REFERENCED_EVENT], last: 10) { nodes { ... on CrossReferencedEvent { isCrossRepository source { ... on PullRequest { state } } } } } } } }`).join("\n    ");
   return `query RepoWantedCounts($owner: String!, $name: String!${vars}) {\n  repository(owner: $owner, name: $name) {\n    ${fields}\n  }\n}`;
 }
 

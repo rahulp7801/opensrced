@@ -59,6 +59,17 @@ test("invitation labels say how many issues are actually free, and how old the n
   const allTaken: WantedLabelNode = { name: "help wanted", issues: { totalCount: 2, nodes: [open(1, "2026-01-01T00:00:00Z", 1, 0), open(2, "2025-06-01T00:00:00Z", 0, 1)] } };
   assert.equal(wantedFindings(summarizeWanted("acme/app", input({ labels: [allTaken] }), NOW))[0].text,
     '2 of 50 open issues are labelled "help wanted". None is free: each is assigned or already has an open PR; the newest was opened January 2026.');
+
+  // bottle #1328: an open PR here that only mentions it ("as announced in #1328") takes it, as find_issues says;
+  // a closed one, or another repository's, doesn't.
+  const mentioned = (n: number, ...nodes: Array<{ isCrossRepository: boolean; source: { state?: string } }>) => ({ ...open(n, "2021-01-20T00:00:00Z", 0, 0), mentions: { nodes } });
+  const needs: WantedLabelNode = { name: "Needs contributor", issues: { totalCount: 3, nodes: [
+    mentioned(1328, { isCrossRepository: false, source: { state: "OPEN" } }),
+    mentioned(1, { isCrossRepository: false, source: { state: "CLOSED" } }, { isCrossRepository: true, source: { state: "OPEN" } }),
+    mentioned(2, { isCrossRepository: false, source: {} }), // an issue mentioning it, not a PR
+  ] } };
+  const [l] = summarizeWanted("acme/app", input({ labels: [needs] }), NOW).labels;
+  assert.equal(l.free, 2);
 });
 
 test("closed invited issues are sorted by who fixed them: outsiders, the team, or no merged PR", () => {

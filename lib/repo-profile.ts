@@ -73,9 +73,10 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *      a bold "**Disclosure.**" item in AGENTS.md is a disclosure rule: aiohttp;
  *  40: "start with a GitHub Discussion", "once a team member asks you to open a PR" and "If using AI, write here
  *      the prompt and model used" are read, quoted without HTML comment markers: FastAPI's org PR template;
- *  41: "Needs contributor" is an invitation label: bottle),
+ *  41: "Needs contributor" is an invitation label: bottle;
+ *  42: "only open PRs when it's explicitly requested" is a discuss-first close, "Please see <link>" isn't an ask: fastapi),
  *  so a stored profile isn't served with the old verdict for up to a day. */
-export const PROFILE_RULES = 41;
+export const PROFILE_RULES = 42;
 
 /** The longest quote a finding carries. */
 const QUOTE_MAX = 200;
@@ -255,7 +256,8 @@ const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
   ["duplicate", /\b(duplicate|dupe of|already (been )?(fixed|addressed|done|implemented)|superseded by|in favou?r of #?\d+|closing in favou?r|(take|taking|merge|merging|go with|going with|went with) (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+) instead)\b/i],
   // sqlalchemy's PR gate: "This project accepts pull requests only for issues that a maintainer has already marked
   // with the **open for pull requests** label. That way we can settle on an approach before anyone spends time writing code."
-  ["discuss_first", /\b(accepts? (pull requests|prs) only for issues|open an issue first|discuss(ed|ion)? (this )?(first|before)|before (opening|submitting|sending) a (pr|pull request)|needs? (an? )?(issue|discussion|design|proposal)|not (been )?(agreed|discussed))\b/i],
+  // FastAPI: "We ask people to only open PRs when it's explicitly requested by maintainers."
+  ["discuss_first", /\b(only (open|submit|send) (pull requests|prs) when (it'?s |it is |they'?re )?(explicitly )?(requested|asked)|accepts? (pull requests|prs) only for issues|open an issue first|discuss(ed|ion)? (this )?(first|before)|before (opening|submitting|sending) a (pr|pull request)|needs? (an? )?(issue|discussion|design|proposal)|not (been )?(agreed|discussed))\b/i],
   // pyjanitor #1714: "redirect the PR to pandas-flavor", "move this into the pandas flavor repo".
   ["elsewhere", /\b(redirect(ed)? (the |this )?(pr |change |pull request )?to|move (this|it|the (pr|change)) (in)?to (the )?[\w .-]{1,40}? (repo|repository|project)|belongs (upstream|in [\w.-]+ (repo|repository|project|instead))|(should|would) (go|live|be (made|fixed|done)) upstream|(fix|change|report|submit|send|open|make) (it|this|the (fix|change|pr)) upstream)\b/i],
   // pyjanitor #1722: "this function is earmarked for deprecation".
@@ -341,8 +343,13 @@ const INVITATION = /\bplease,?\s+feel free\b/gi;
 /** The first sentence in a comment that asks the contributor for something, verbatim, or null. Exported for tests. */
 export function requestIn(text: string): string | null {
   return sentencesOf(text).find((s) => ASKING.test(s.replace(INVITATION, "")) && !DANGLING.test(s.replace(/[\s.!?]+$/, ""))
-    && !(POINTS_AT_THREAD.test(s) && s.split(/\s+/).length <= POINTER_MAX_WORDS)) ?? null;
+    && !(POINTS_AT_THREAD.test(s) && s.split(/\s+/).length <= POINTER_MAX_WORDS)
+    // fastapi: "Please see PR https://…", "Please see: <link> and <link>": a link with a few words round it.
+    && !(LINK.test(s) && s.replace(new RegExp(LINK.source, "g"), " ").split(/\s+/).filter((w) => /\w/.test(w)).length <= LINK_ONLY_MAX_WORDS)) ?? null;
 }
+/** Words besides links at or under which a sentence with a link only points somewhere. */
+const LINK_ONLY_MAX_WORDS = 4;
+const LINK = /https?:\/\/\S+|#\d+/;
 
 const TRANSLATION_PATH =/(^|\/)(locales?|translations?|i18n|l10n)\/|\.pot?$/i;
 const DOCS_PATH = /(^|\/)docs?\/|\.(md|rst|adoc)$|(^|\/)(readme|contributing|authors)[^/]*$|(^|\/)mkdocs\.ya?ml$/i;

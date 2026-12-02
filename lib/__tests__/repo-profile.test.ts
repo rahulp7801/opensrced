@@ -61,6 +61,7 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["AI-generated", { maintainerSays: ["This looks AI-generated; we don't accept these."] }, "ai_generated"],
   ["textual: an AI policy violation", { maintainerSays: ["Your PR has been closed due to a AI policy violation.\n\nPlease read the following before submitting further PRs.\n\nhttps://github.com/Textualize/textual/blob/main/AI_POLICY.md"] }, "ai_generated"],
   ["violates the AI policy", { maintainerSays: ["Closing: this violates our AI policy."] }, "ai_generated"],
+  ["fastapi: PRs only when requested", { maintainerSays: ["@x, thanks, but please follow the rules of the repository.\n\nWe ask people to only open PRs when it's explicitly requested by maintainers.\n\n> Please start with a GitHub Discussion."] }, "discuss_first"],
   ["failing CI", { maintainerSays: ["Tests are failing, closing for now."] }, "failing_checks"],
   // ripgrep: taking another PR instead, and the ways a maintainer says no.
   ["taking another PR instead", { maintainerSays: ["I'm going to take https://github.com/BurntSushi/ripgrep/pull/3491 instead. Note also the unrelated changes."] }, "duplicate"],
@@ -193,6 +194,11 @@ const REQUESTS: Array<[string, string | null]> = [
   ["Please address the comments about naming in the parser module and the exported types, then we can merge it.", "Please address the comments about naming in the parser module and the exported types, then we can merge it."],
   ["Please, remove the test.", "Please, remove the test."],
   ["Please change the things mentioned in comments.", null],
+  // fastapi: a link with a few words round it points somewhere, it doesn't ask.
+  ["Please see PR https://github.com/fastapi/fastapi/pull/15315", null],
+  ["Please see: https://github.com/a/b/pull/1#issuecomment-1 and https://github.com/a/b/pull/2#issuecomment-2", null],
+  ["Please see #123 first.", null],
+  ["Also, please see the part about LLM-prompt in this comment: https://github.com/a/b/pull/1", "Also, please see the part about LLM-prompt in this comment: https://github.com/a/b/pull/1"],
   // textual: a pointer at the link that follows says nothing on its own.
   ["Please read the following before submitting further PRs.\n\nhttps://github.com/Textualize/textual/blob/main/AI_POLICY.md", null],
   // httpx: an invitation isn't an ask; an ask beside one still is.

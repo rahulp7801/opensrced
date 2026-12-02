@@ -32,7 +32,8 @@ const RESOLVED_PATTERNS: RegExp[] = [
   /\b(?:pr|pull\s*request|commit)?\s*#(\d+)\s+(fixes|resolves|closes|addresses|solves)\s+(?:this|it|the\s+issue)\b/i,
   // "this was/is already fixed/resolved/merged/shipped"
   // …but not "once/until/when this is fixed", which is a wish, not a status.
-  /(?<!\b(?:once|until|till|when|after|if|unless|before)\s+)\bthis\s+(?:is|was|has\s+been)\s+(?:already\s+)?(fixed|resolved|solved|addressed|merged|shipped|released)\b/i,
+  // …nor "the conversation where this is already addressed" (pre-commit #1119: discussed, not fixed).
+  /(?<!\b(?:once|until|till|when|after|if|unless|before|where)\s+)\bthis\s+(?:is|was|has\s+been)\s+(?:already\s+)?(fixed|resolved|solved|addressed|merged|shipped|released)\b/i,
   // "this is fixed on main", "looks fixed in master" (cheerio #5368, marked #4229: open, fixed on the default branch)
   /\b(?:is|looks|seems|appears)\s+(?:to\s+be\s+)?(?:already\s+)?fixed\s+(?:on|in)\s+(?:`?(?:main|master|trunk)`?|the\s+(?:main|default)\s+branch)\b/i,
   // "duplicate of #123" / "dup of #456"

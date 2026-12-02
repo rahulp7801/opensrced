@@ -284,7 +284,7 @@ export async function listOpenIssues(repoInput: string, token = process.env.OPEN
     const calloutSentence = calloutText && (calloutText.length <= 200 ? calloutText : calloutText.split(/(?<=[.!?])\s+/).find((s) => AI_CALLOUT.test(s))?.slice(0, 200));
     return {
       number: i.number, title: i.title, url: i.url, labels, comments: i.comments.totalCount, opened: i.createdAt.slice(0, 10), taken,
-      resolved: detectResolved(i.title, i.body ?? "", labels, i.comments.nodes)?.reason ?? null,
+      resolved: detectResolved(i.title, i.body ?? "", labels, i.comments.nodes, i.number)?.reason ?? null,
       // notReadyLabel expects lowercase labels, as lib/issues.ts scoreIssue passes them.
       // Pinned: an announcement, roadmap or tracker, not a task (immer's "Who is using immer?", typer's "Roadmap").
       // A bot's issue is a dashboard or report (marshmallow #2953, Renovate's "Dependency Dashboard").

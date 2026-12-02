@@ -61,7 +61,7 @@ const RESOLVED_LABELS = [
 const NOT_READY_LABELS: Array<[RegExp, string]> = [
   [/\b((needs?|requires?)[\s_-]*triage|triage[\s_-]*needed|untriaged|unconfirmed|pending(?![\s_-]*release)|needs[\s_-]*investigation|(needs?|awaiting|requires?)[\s_-]*confirmation)\b|^(s-|status[\s/:_-]*)?triage$|^investigate$|^triage[\s:/_-]+(bug|feature|issue|request)s?$/, "Maintainers haven't confirmed this yet (it's waiting for triage). Pick it once they do."],
   [/\b(needs?[\s_-]*(more[\s_-]*)?info(rmation)?|info[\s_-]*needed|repro(duction)?[\s_-]*steps[\s_-]*needed|needs?[\s_-]*(repro(duction)?|mre|mcve|reprex)|add a complete reproduction|simplify reproduction|not[\s_-]*reproducible|awaiting[\s_-]*(author[\s_-]*response|(more[\s_-]*)?info(rmation)?)|(waiting|awaiting)[\s_-]*(for|on)[\s_-]*(feedback|info(rmation)?|response|reporter|author|op))\b/, "Waiting on more information from whoever reported it."],
-  [/\b(needs?[\s_-]*(discussion|decision|design|thought)|under[\s_-]*discussion|discussion|waiting[\s_-]*on[\s_-]*(design|decision))\b|^discuss$|^(type:\s*)?proposal$|^(status[\s:/_-]*)?evaluating$/, "Still being discussed: the fix isn't agreed yet."],
+  [/\b(needs?[\s_-]*(discussion|decision|design|thought)|under[\s_-]*discussion|discussion|waiting[\s_-]*on[\s_-]*(design|decision))\b|^discuss$|^(type:\s*)?proposal$|^(status[\s:/_-]*)?evaluating$|^((feature|enhancement)[\s:/_-]*)?proposed$/, "Still being discussed: the fix isn't agreed yet."],
   // jsonschema: "Needs Test Upstream" (the JSON Schema test suite gets the case first).
   [/\bblocked\b|\b(needs?|requires?|(waiting|blocked)[\s_-]*(on|for))[\s_-]*(\w+[\s_-]+)?upstream\b/, "Blocked on other work."],
   [/\b(wontfix|won't fix|duplicate|invalid|spam|not[\s_-]*a[\s_-]*bug|wrong[\s_-]*project|needs[\s_-]*(standard|pep))\b/, "Labeled as non-actionable."],
@@ -150,12 +150,15 @@ type ResolvedHint = { reason: string };
  *  another fix (clap #6365: "the trailing-space behavior fixed by #6203"). */
 const STATUS_LEAD = /(?:^|[.!?:;()>*\n-]\s*|\b(?:is|was|were|are|be|been|being|got|get|gets|has|have|had|already|now|probably|likely|apparently|presumably|hopefully|partially|partly|also|just|finally|and)\s+)$/i;
 
-function scanForResolved(raw: string): string | null {
+function scanForResolved(raw: string, self?: number): string | null {
   // Curly apostrophes ("isn’t fixed", "it’s fixed") read as straight ones, for the patterns and the negation check.
   const corpus = raw.replace(/[’‘]/g, "'");
+  // The issue naming itself isn't another fix (flake8 #234: "your issue will be closed as a duplicate of #234").
+  const own = self ? new RegExp(String.raw`#${self}\b`) : null;
   for (const re of RESOLVED_PATTERNS) {
     for (const m of corpus.matchAll(new RegExp(re.source, `${re.flags}g`))) {
       if (hasNearbyNegation(corpus, m.index, m[0].length)) continue;
+      if (own?.test(m[0])) continue;
       if (re === RESOLVED_PATTERNS[0] && !STATUS_LEAD.test(corpus.slice(Math.max(0, m.index - 40), m.index))) continue;
       return m[0].trim();
     }
@@ -169,6 +172,8 @@ export function detectResolved(
   body: string,
   labels: string[],
   comments: GhComment[] = [],
+  /** The issue's own number: "duplicate of #<it>" says nothing. */
+  self?: number,
 ): ResolvedHint | null {
   // Label-based signal is the most trustworthy: maintainers typically add
   // `fixed-in-main` / `resolved` deliberately.
@@ -176,7 +181,7 @@ export function detectResolved(
   if (labelHit) return { reason: `label "${labelHit}" suggests resolved` };
 
   // Title + body.
-  const bodyHit = scanForResolved(`${title}\n${body}`);
+  const bodyHit = scanForResolved(`${title}\n${body}`, self);
   if (bodyHit) return { reason: `body says "${bodyHit}"` };
 
   // Then each comment, oldest → newest. Any match is enough — a single
@@ -185,7 +190,7 @@ export function detectResolved(
   // the reason so the user sees the signal's authority.
   for (const c of comments) {
     if (!c.body) continue;
-    const hit = scanForResolved(c.body);
+    const hit = scanForResolved(c.body, self);
     if (!hit) continue;
     const who = c.author?.login ? `@${c.author.login}` : "someone";
     const assoc = c.authorAssociation ?? "";
@@ -426,7 +431,7 @@ function scoreIssue(i: GhIssue): ScannedIssue {
   // never dispatch the pipeline, regardless of other signals. Checks the
   // title + body + labels, then every comment body (gh --json comments
   // returns full content inline, so this is free — no extra API calls).
-  const resolvedHint = detectResolved(i.title ?? "", i.body ?? "", labels, commentList);
+  const resolvedHint = detectResolved(i.title ?? "", i.body ?? "", labels, commentList, i.number);
   // Assignee check: if someone's actively claimed this issue on GitHub,
   // opening a parallel PR wastes their work and ours. Bots that self-assign
   // (dependabot, github-actions[bot], etc.) count — they're definitionally

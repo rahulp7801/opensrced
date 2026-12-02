@@ -4,7 +4,7 @@ import { detectResolved, fromEstablishedRepos, notReadyLabel } from "../issues";
 
 // Real label names from pandas, VS Code, React, numpy, Next.js, pydantic and CPython (lowercased, as scoreIssue sees them).
 const notReady: Array<[string, RegExp]> = [
-  ["needs triage", /triage/], ["needs-triage", /triage/], ["pending", /triage/], ["triage-needed", /triage/], ["status: unconfirmed", /triage/], ["type: needs investigation", /triage/], ["s-triage", /triage/], ["triage", /triage/], ["require-triage", /triage/], ["investigate", /triage/], ["awaiting more info", /information/], ["waiting for feedback", /information/], ["status: waiting on reporter", /information/], ["question", /question/], ["type: question", /question/], ["type: support", /question/], ["issue: troubleshooting", /question/], ["needs thought", /discussed/], ["kind/question", /question/], ["status/triage", /triage/], ["need confirmation", /triage/], ["needs-confirmation", /triage/], ["evaluating", /discussed/], ["f.a.q.", /question/], ["faq", /question/],
+  ["needs triage", /triage/], ["needs-triage", /triage/], ["pending", /triage/], ["triage-needed", /triage/], ["status: unconfirmed", /triage/], ["type: needs investigation", /triage/], ["s-triage", /triage/], ["triage", /triage/], ["require-triage", /triage/], ["investigate", /triage/], ["awaiting more info", /information/], ["waiting for feedback", /information/], ["status: waiting on reporter", /information/], ["question", /question/], ["type: question", /question/], ["type: support", /question/], ["issue: troubleshooting", /question/], ["needs thought", /discussed/], ["kind/question", /question/], ["status/triage", /triage/], ["need confirmation", /triage/], ["needs-confirmation", /triage/], ["evaluating", /discussed/], ["f.a.q.", /question/], ["faq", /question/], ["feature:proposed", /discussed/],
   ["resolution: not a bug", /non-actionable/], ["~spam", /non-actionable/], ["c-tracking-issue", /tracking/], ["proposal", /discussed/], ["resolution: wrong project", /non-actionable/], ["resolution: needs standard", /non-actionable/],
   ["needs info", /information/], ["~info-needed", /information/], ["resolution: needs more information", /information/], ["repro-steps-needed", /information/], ["needs-mre", /information/], ["needs mcve", /information/], ["needs-reprex", /information/],
   ["please add a complete reproduction", /information/], ["*not-reproducible", /information/], ["awaiting author response", /information/],
@@ -19,7 +19,7 @@ for (const [label, reason] of notReady) {
 }
 
 test("labels that mean ready, or are about pull requests, pass", () => {
-  for (const label of ["triaged", "ai-triaged", "needs tests", "needs backport to 3.13", "awaiting review", "good first issue", "bug", "54 - needs work", "56 - needs release note.", "s-waiting-on-mentor", "e-easy", "questionable output", "investigated", "supported", "kind/bug", "status/accepted", "proposal-accepted", "proposal accepted", "tracking-pr", "pr welcome", "prs welcome", "has pr", "triage-bot-done", "triaged: bug", "upstream", "fixed upstream", ""]) {
+  for (const label of ["triaged", "ai-triaged", "needs tests", "needs backport to 3.13", "awaiting review", "good first issue", "bug", "54 - needs work", "56 - needs release note.", "s-waiting-on-mentor", "e-easy", "questionable output", "investigated", "supported", "kind/bug", "status/accepted", "proposal-accepted", "proposal accepted", "tracking-pr", "pr welcome", "prs welcome", "has pr", "triage-bot-done", "triaged: bug", "upstream", "fixed upstream", "feature:accepted", ""]) {
     assert.equal(notReadyLabel([label]), null, label);
   }
   assert.equal(notReadyLabel([]), null);
@@ -64,6 +64,13 @@ test("detectResolved: \"fixed by #N\" after a noun names another fix (clap #6365
     ["Should be resolved by #7 now.", "resolved by #7"], ["The bug fixed by #3 is back? No. This has already been fixed in #9.", "fixed in #9"]]) {
     assert.equal(body(text), `body says "${hit}"`, text);
   }
+});
+
+test("detectResolved: the issue naming itself isn't another fix (flake8 #234)", () => {
+  const note = [{ body: "**NOTE: if you ask about pyproject.toml your issue will be closed as a duplicate of #234**", author: { login: "asottile" }, authorAssociation: "MEMBER", createdAt: "" }];
+  assert.equal(detectResolved("pyproject.toml support", "", [], note, 234), null);
+  assert.match(detectResolved("pyproject.toml support", "", [], note, 999)?.reason ?? "", /duplicate of #234/);
+  assert.match(detectResolved("t", "Duplicate of #2340", [], [], 234)?.reason ?? "", /#2340/, "another number that starts the same");
 });
 
 // commander.js #2603: "pending release" means fixed and waiting to ship, not waiting for triage.

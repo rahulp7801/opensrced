@@ -92,8 +92,9 @@ test("findings: labels in use, whether invitations pay off, and pinned issues", 
   const w = summarizeWanted("acme/app", input({
     labels: [label("help wanted", 2), label("good first issue", 7), label("easy", 0)],
     closed,
-    pinned: [{ title: "Roadmap 2027", url: "https://github.com/acme/app/issues/1" }],
+    pinned: [{ title: "Roadmap 2027", url: "https://github.com/acme/app/issues/1" }, { title: "Dependency Dashboard", url: "https://github.com/acme/app/issues/2" }],
   }), NOW);
+  assert.deepEqual(w.pinned.map((p) => p.title), ["Roadmap 2027"], "a pinned Renovate dashboard isn't a call for help (clap)");
   assert.deepEqual(w.labels.map((l) => [l.name, l.count, l.of]), [["good first issue", 7, 50], ["help wanted", 2, 50], ["easy", 0, 50]]);
   const findings = wantedFindings(w);
   assert.deepEqual(findings.map((f) => f.text), [

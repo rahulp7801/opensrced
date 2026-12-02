@@ -140,14 +140,20 @@ function hasNearbyNegation(text: string, hitIndex: number, hitLen: number): bool
 
 type ResolvedHint = { reason: string };
 
+/** What may come before "fixed by #N" when it states this issue's status: a sentence or list-item start, or a
+ *  verb or adverb ("Fixed by #1", "this was fixed in #2", "should be resolved by #3"). After a noun it names
+ *  another fix (clap #6365: "the trailing-space behavior fixed by #6203"). */
+const STATUS_LEAD = /(?:^|[.!?:;()>*\n-]\s*|\b(?:is|was|were|are|be|been|being|got|get|gets|has|have|had|already|now|probably|likely|apparently|presumably|hopefully|partially|partly|also|just|finally|and)\s+)$/i;
+
 function scanForResolved(raw: string): string | null {
   // Curly apostrophes ("isn’t fixed", "it’s fixed") read as straight ones, for the patterns and the negation check.
   const corpus = raw.replace(/[’‘]/g, "'");
   for (const re of RESOLVED_PATTERNS) {
-    const m = re.exec(corpus);
-    if (!m) continue;
-    if (hasNearbyNegation(corpus, m.index, m[0].length)) continue;
-    return m[0].trim();
+    for (const m of corpus.matchAll(new RegExp(re.source, `${re.flags}g`))) {
+      if (hasNearbyNegation(corpus, m.index, m[0].length)) continue;
+      if (re === RESOLVED_PATTERNS[0] && !STATUS_LEAD.test(corpus.slice(Math.max(0, m.index - 40), m.index))) continue;
+      return m[0].trim();
+    }
   }
   return null;
 }

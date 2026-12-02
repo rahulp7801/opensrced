@@ -167,7 +167,8 @@ export function summarizeWanted(repo: string, input: WantedInput, now = new Date
       })
       .sort((a, b) => b.count - a.count),
     closed: { total: Math.max(input.closedTotal ?? 0, of), from: day(now, COHORT_MAX_AGE_DAYS), to: day(now, COHORT_MIN_AGE_DAYS), outside: tally(outside), team: tally(mine), unmerged: tally(unmerged), byCommit: tally(byCommit) },
-    pinned: input.pinned,
+    // A pinned Renovate dashboard is a bot's status page, not a call for help (clap #4824).
+    pinned: input.pinned.filter((p) => !/\bdependency dashboard\b/i.test(p.title)),
   };
 }
 

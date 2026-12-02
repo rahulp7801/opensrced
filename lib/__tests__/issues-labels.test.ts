@@ -54,6 +54,16 @@ test("detectResolved: an open issue a comment says is fixed on the default branc
   }
 });
 
+test("detectResolved: \"fixed by #N\" after a noun names another fix (clap #6365)", () => {
+  const body = (text: string) => detectResolved("t", text, [])?.reason ?? null;
+  assert.equal(body("The same call site was touched in #6203 to fix the trailing-space bug.\n\nWorth verifying it doesn't affect the trailing-space behavior fixed by #6203."), null);
+  assert.equal(body("A follow-up to the crash resolved in #12."), null);
+  for (const [text, hit] of [["Fixed by #12", "Fixed by #12"], ["I think this was fixed in #12.", "fixed in #12"], ["- resolved via PR #40", "resolved via PR #40"],
+    ["Should be resolved by #7 now.", "resolved by #7"], ["The bug fixed by #3 is back? No. This has already been fixed in #9.", "fixed in #9"]]) {
+    assert.equal(body(text), `body says "${hit}"`, text);
+  }
+});
+
 // commander.js #2603: "pending release" means fixed and waiting to ship, not waiting for triage.
 for (const label of ["pending release", "pending-release", "awaiting release", "awaiting-release"]) {
   test(`"${label}" reads as fixed already, not as untriaged`, () => {

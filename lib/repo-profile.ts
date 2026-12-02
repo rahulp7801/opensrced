@@ -63,9 +63,10 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *  35: "Gerrit review … has been **merged**" is a merge, a PR gate's "accepts pull requests only for issues …" is
  *      discuss-first, "open for pull requests" an invitation: sqlalchemy;
  *  36: an "AI policy violation" close is an AI close, "read the following" isn't an ask, an AI_POLICY.md's
- *      "must identify itself as AI generated" is a disclosure rule: textual),
+ *      "must identify itself as AI generated" is a disclosure rule: textual;
+ *  37: a pinned Renovate dashboard isn't listed as something maintainers ask for: clap),
  *  so a stored profile isn't served with the old verdict for up to a day. */
-export const PROFILE_RULES = 36;
+export const PROFILE_RULES = 37;
 
 /** The longest quote a finding carries. */
 const QUOTE_MAX = 200;

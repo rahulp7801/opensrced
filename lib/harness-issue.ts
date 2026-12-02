@@ -99,6 +99,21 @@ export function issueRefs(owner: string, name: string): RegExp {
 /** A PR a bot opened (a dependency bump): it doesn't take an issue, even when its quoted release notes number one. */
 const botPull = (user?: { login?: string; type?: string } | null) => !!user?.login && isBotAuthor({ login: user.login, __typename: user.type });
 
+/** Each of owner/name's issues that open PRs name in their title or description, with those PRs' numbers.
+ *  Read from the PRs themselves: the server's fine-grained token gets issue timelines with every
+ *  cross-reference left out (bottle #1328 looked free). A bot's PR (`bot`) takes nothing. */
+export function issuesNamed(pulls: Array<{ number: number; title?: string | null; body?: string | null; bot?: boolean }>, owner: string, name: string): Map<number, number[]> {
+  const naming = new Map<number, number[]>();
+  for (const pr of pulls) {
+    if (pr.bot) continue;
+    for (const m of `${pr.title ?? ""}\n${pr.body ?? ""}`.matchAll(issueRefs(owner, name))) {
+      const issue = Number(m[1] ?? m[2]);
+      if (!naming.get(issue)?.includes(pr.number)) naming.set(issue, [...(naming.get(issue) ?? []), pr.number]);
+    }
+  }
+  return naming;
+}
+
 /** Open pull requests in owner/name whose title or description references the issue
  *  (#N or …/issues/N), newest first. Search, not the issue's timeline: the server's
  *  fine-grained token gets a timeline with every cross-reference left out.
@@ -250,11 +265,8 @@ export async function listOpenIssues(repoInput: string, token = process.env.OPEN
     pulls.push(...batch);
     if (batch.length < 100) break;
   }
-  const naming = new Map<number, number[]>();
+  const naming = issuesNamed(pulls.map((p) => ({ ...p, bot: botPull(p.user) })), owner, name);
   const add = (issue: number, pr: number) => { if (!naming.get(issue)?.includes(pr)) naming.set(issue, [...(naming.get(issue) ?? []), pr]); };
-  for (const pr of pulls.filter((p) => !botPull(p.user))) {
-    for (const m of `${pr.title ?? ""}\n${pr.body ?? ""}`.matchAll(issueRefs(owner, name))) add(Number(m[1] ?? m[2]), pr.number);
-  }
   // The issue or a newest comment naming one of this repository's open PRs, by link or as "#N" (fastify #7038:
   // "#6957 (approved, not yet merged) fixes this"). A closed PR, or an issue number, isn't taking it.
   // ponytail: an open PR named in passing ("unlike #6957") counts too; read_issue shows the comment.

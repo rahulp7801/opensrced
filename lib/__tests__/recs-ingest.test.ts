@@ -19,14 +19,14 @@ const NOW = new Date("2026-10-29T12:00:00Z");
 type Request = { query: string; variables: Record<string, unknown> };
 
 /** GitHub's GraphQL endpoint, answering from the fixture. */
-function fakeGitHub(options: { missing?: boolean; open?: unknown } = {}) {
+function fakeGitHub(options: { missing?: boolean; open?: unknown; repo?: unknown } = {}) {
   const requests: Request[] = [];
   const fetch = (async (_url: string, init: RequestInit) => {
     const request = JSON.parse(String(init.body)) as Request;
     requests.push(request);
     let body: unknown;
     if (options.missing) body = { data: { repository: null } };
-    else if (request.query.includes("query Repo(")) body = fixture.repo;
+    else if (request.query.includes("query Repo(")) body = options.repo ?? fixture.repo;
     else if (request.query.includes("query Issues(")) body = (request.variables.states as string[])[0] === "OPEN" ? options.open ?? fixture.open : fixture.closed;
     else throw new Error("unexpected query");
     return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
@@ -96,6 +96,10 @@ test("mapIssue: merged same-repo fix, unmerged fix, duplicate dropped", () => {
   // The same PR in a fork doesn't count as this repo's fix.
   const elsewhere = mapIssue(get(1575), { ...repo, owner: "someone-else" }, null);
   assert.equal(elsewhere.row.closingPr, null);
+  // Open PRs: its cross-references (1638, 1648) and the open PRs naming it, each counted once.
+  const open = (fixture.open.data.repository.issues.nodes as IssueNode[]).find((node) => node.number === 1637)!;
+  const openPrs = (node: IssueNode, named?: Map<number, number[]>) => (mapIssue(node, repo, null, named).row.features as IssueFeatures).openPrs;
+  assert.deepEqual([openPrs(open), openPrs(open, new Map([[1637, [1648, 1700]]])), openPrs({ ...open, timelineItems: { nodes: [] } }, new Map([[1637, [1700]]]))], [2, 3, 1]);
 });
 
 test("addToCatalog: canonical names from GitHub, idempotent; bad names and missing repos throw", async () => {
@@ -191,6 +195,23 @@ test("ingestRepo: alerts users who explained an issue's code once it is new sinc
   assert.ok((rows[0].reason as { nodes: string[] }).nodes.includes("make_attrs"));
   const off = await withEnv({ VOYAGE_API_KEY: undefined }, () => ingestRepo(db, fakeGitHub({ open }).client, repo, { now: new Date(now.getTime() + 120_000), loadGraph: async () => graph, alerts: false }));
   assert.equal(off.alerts, 0);
+});
+
+test("ingestRepo: an open PR naming an issue takes it, though the server's token sees no cross-references and the issue wasn't re-read", async () => {
+  const { db } = connection;
+  const [repo] = await db.select().from(repos).where(eq(repos.name, "attrs"));
+  // Only #1637 changed since the last run, and the token gets its timeline without cross-references.
+  const open = structuredClone(fixture.open);
+  open.data.repository.issues.nodes = open.data.repository.issues.nodes.filter((n: IssueNode) => n.number === 1637).map((n: IssueNode) => ({ ...n, timelineItems: { nodes: [] } }));
+  const answer = structuredClone(fixture.repo);
+  answer.data.repository.openPulls = { nodes: [
+    { number: 1700, title: "Fix it", body: "Fixes #1637; also see #753.", author: { login: "someone" } },
+    { number: 1701, title: "Bump deps", body: "Release notes: #1627", author: { login: "dependabot", __typename: "Bot" } },
+  ] };
+  await withEnv({ VOYAGE_API_KEY: undefined }, () => ingestRepo(db, fakeGitHub({ open, repo: answer }).client, repo, { now: new Date("2026-11-06T12:00:00Z"), loadGraph: async () => graph }));
+  const rows = await db.select({ number: issues.number, features: issues.features }).from(issues).where(and(eq(issues.repoId, repo.id), eq(issues.state, "open")));
+  const openPrs = new Map(rows.map((r) => [r.number, (r.features as IssueFeatures).openPrs]));
+  assert.deepEqual([openPrs.get(1637), openPrs.get(753), openPrs.get(1627)], [1, 1, 0], "re-read, not re-read, a bot's PR");
 });
 
 test("ingestCatalog: catalog repos only, failures reported, deadline respected", async () => {

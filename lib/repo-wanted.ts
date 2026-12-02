@@ -12,7 +12,7 @@ import type { GitHubClient } from "./gh";
 import { splitRepo } from "./ai-policy";
 import { isMaintainer } from "./recs/health";
 import { isBotAuthor } from "./maintainer-prefs";
-import { issueRefs } from "./harness-issue";
+import { issuesNamed } from "./harness-issue";
 import { COHORT_MAX_AGE_DAYS, COHORT_MIN_AGE_DAYS, confirmMissing, EXAMPLES, MIN_SAMPLE, windowText, type Tally } from "./repo-profile";
 
 /** Labels that invite contributions, matched case-insensitively against each
@@ -245,7 +245,7 @@ function labelsQuery(count: number): string {
     `l${i}: label(name: $l${i}) { name issues(states: OPEN, first: ${LABEL_ISSUES_READ}, orderBy: { field: CREATED_AT, direction: DESC }) { totalCount nodes { url createdAt assignees { totalCount } closedByPullRequestsReferences(first: 1, includeClosedPrs: false) { totalCount } } } }`).join("\n    ");
   // The open PRs themselves, not each issue's cross-references: the server's fine-grained token gets
   // timelines with every cross-reference left out (harness-issue.ts reads them the same way).
-  const prs = `openPrs: pullRequests(states: OPEN, first: ${OPEN_PRS_READ}, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { title body author { login __typename } } }`;
+  const prs = `openPrs: pullRequests(states: OPEN, first: ${OPEN_PRS_READ}, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { number title body author { login __typename } } }`;
   return `query RepoWantedCounts($owner: String!, $name: String!${vars}) {\n  repository(owner: $owner, name: $name) {\n    ${fields}\n    ${prs}\n  }\n}`;
 }
 
@@ -309,18 +309,14 @@ export async function fetchWanted(client: GitHubClient, owner: string, name: str
   let labels: WantedLabelNode[] = [];
   const closed: WantedIssue[] = [];
   let closedTotal = 0;
-  const named: number[] = [];
+  let named: number[] = [];
   if (invited.length) {
     const vars = Object.fromEntries(invited.map((l, i) => [`l${i}`, l]));
-    type OpenPrs = { nodes: Array<{ title?: string; body?: string | null; author: Author }> };
+    type OpenPrs = { nodes: Array<{ number: number; title?: string; body?: string | null; author: Author }> };
     const counts = await ask<{ repository: (Record<string, WantedLabelNode | null> & { openPrs?: OpenPrs | null }) | null }>(labelsQuery(invited.length), { owner: co, name: cn, ...vars });
     if (!counts.repository) throw new RepoWantedFetchError(repo, new Error("repository vanished while counting labels"));
     labels = invited.map((_, i) => counts.repository![`l${i}`] as WantedLabelNode | null).filter((l): l is WantedLabelNode => Boolean(l));
-    // A bot's PR (a dependency bump quoting release notes) doesn't take an issue.
-    for (const pr of counts.repository.openPrs?.nodes ?? []) {
-      if (pr.author && isBotAuthor(pr.author)) continue;
-      for (const m of `${pr.title ?? ""}\n${pr.body ?? ""}`.matchAll(issueRefs(co, cn))) named.push(Number(m[1] ?? m[2]));
-    }
+    named = [...issuesNamed((counts.repository.openPrs?.nodes ?? []).map((pr) => ({ ...pr, bot: !!pr.author && isBotAuthor(pr.author) })), co, cn).keys()];
 
     const q = closedQuery(canonical, invited, now);
     let cursor: string | null = null;

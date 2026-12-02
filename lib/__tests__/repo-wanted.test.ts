@@ -132,7 +132,7 @@ test("the closed-issue search ORs the labels over the profile's 30–120 day win
     'repo:Acme/App is:issue is:closed label:"help wanted","good first issue" closed:2026-07-08..2026-10-06 sort:created-desc');
 });
 
-type OpenPr = { title?: string; body?: string | null; author: { login: string; __typename?: string } | null };
+type OpenPr = { number: number; title?: string; body?: string | null; author: { login: string; __typename?: string } | null };
 type Fake = { labels?: string[][]; counts?: Record<string, number>; closed?: WantedIssue[][]; repository?: null; error?: Error; nameWithOwner?: string; openPrs?: OpenPr[] };
 /** A fake client answering the three queries by name. `calls` holds [query name, variables]. */
 function fake(o: Fake = {}) {
@@ -189,9 +189,9 @@ test("fetching reads every label page, counts the invitation labels, and searche
 test("an invited issue an open PR names in its title or description is taken; a bot's PR or another repo's link isn't (bottle #1328)", async () => {
   // label("help wanted", 3) reads issues 110, 111 and 112.
   const f = fake({ counts: { "help wanted": 3 }, openPrs: [
-    { title: "German translation", body: "As announced in #110.", author: { login: "translator" } },
-    { title: "Bump x", body: "Fixes #111 upstream", author: { login: "dependabot", __typename: "Bot" } },
-    { title: "Docs", body: "See https://github.com/other/app/issues/112 and https://github.com/Acme/App/issues/999", author: null },
+    { number: 1, title: "German translation", body: "As announced in #110.", author: { login: "translator" } },
+    { number: 2, title: "Bump x", body: "Fixes #111 upstream", author: { login: "dependabot", __typename: "Bot" } },
+    { number: 3, title: "Docs", body: "See https://github.com/other/app/issues/112 and https://github.com/Acme/App/issues/999", author: null },
   ] });
   const w = await fetchWanted(f.client, "acme", "app", NOW);
   assert.deepEqual([w.labels[0].read, w.labels[0].free], [3, 2]);

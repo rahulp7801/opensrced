@@ -31,6 +31,8 @@ import { embedTexts, embeddingsEnabled, issueEmbeddingText } from "./embed";
 import { firstMaintainerResponseHours, isMaintainer, repoHealth, type PrRecord, type RepoHealth, type ResponseEvent } from "./health";
 import { similarIssues, rowsOf } from "./similar";
 import { DIFFICULTY } from "./weights";
+import { issuesNamed } from "../harness-issue";
+import { isBotAuthor } from "../maintainer-prefs";
 
 export const INGEST = {
   /** Issues per GraphQL page; each carries comments, timeline and closing PRs. */
@@ -119,6 +121,8 @@ type RepoNode = {
   owner: { login: string }; name: string; stargazerCount: number; isArchived: boolean;
   primaryLanguage: { name: string } | null; defaultBranchRef: { name: string } | null;
   pullRequests: { nodes: Array<Omit<PrRecord, "responseHours"> & { comments: { nodes: Event[] }; reviews: { nodes: Event[] } }> };
+  /** The newest open PRs, read for the issues they name (issuesNamed). */
+  openPulls?: { nodes: Array<{ number: number; title: string | null; body: string | null; author: { login: string; __typename?: string } | null }> } | null;
 };
 
 const REPO_QUERY = `
@@ -131,6 +135,9 @@ const REPO_QUERY = `
           comments(first: 5) { nodes { createdAt authorAssociation author { login } } }
           reviews(first: 5) { nodes { createdAt authorAssociation author { login } } }
         }
+      }
+      openPulls: pullRequests(states: OPEN, first: 100, orderBy: {field: CREATED_AT, direction: DESC}) {
+        nodes { number title body author { login __typename } }
       }
     }
   }`;
@@ -225,7 +232,7 @@ export type MappedIssue = {
 };
 
 /** One GraphQL issue → an issues row. Exported for tests. */
-export function mapIssue(node: IssueNode, repo: Pick<Repo, "id" | "owner" | "name" | "stars">, context: GraphContext | null): MappedIssue {
+export function mapIssue(node: IssueNode, repo: Pick<Repo, "id" | "owner" | "name" | "stars">, context: GraphContext | null, named?: Map<number, number[]>): MappedIssue {
   const body = node.body ?? "";
   const closed = node.state === "CLOSED";
   // Before GitHub recorded a reason, "closed" meant completed.
@@ -246,7 +253,8 @@ export function mapIssue(node: IssueNode, repo: Pick<Repo, "id" | "owner" | "nam
     attempts: states("CLOSED"),
     graph: context && textNodes.length ? graphSignals(context.graph, textNodes, context.fanIn, context.modules) : null,
     assigned: node.assignees.totalCount > 0,
-    openPrs: states("OPEN"),
+    // Cross-references, plus the open PRs naming it: the server's token sees no cross-references.
+    openPrs: new Set([...linked.filter((source) => source!.state === "OPEN").map((source) => source!.number), ...(named?.get(node.number) ?? [])]).size,
     firstResponseHours: firstMaintainerResponseHours(node.createdAt, node.author?.login, node.comments.nodes),
   };
   return {
@@ -363,11 +371,22 @@ export async function ingestRepo(db: Db, client: GitHubClient, repo: Repo, optio
     ["repository", "issues"], INGEST.maxPages);
   const [openNodes, closedNodes] = [await fetchIssues(["OPEN"], since), await fetchIssues(["CLOSED"], closedSince)];
 
-  const mapped = [...openNodes, ...closedNodes].map((node) => mapIssue(node, current, context));
+  // ponytail: the newest 100 open PRs; an older one naming an issue leaves it looking free.
+  const named = issuesNamed((meta.openPulls?.nodes ?? []).map((pr) => ({ ...pr, bot: !!pr.author && isBotAuthor(pr.author) })), current.owner, current.name);
+  const mapped = [...openNodes, ...closedNodes].map((node) => mapIssue(node, current, context, named));
   const keep = mapped.filter((item) => !item.drop).map((item) => item.row);
   const dropped = mapped.filter((item) => item.drop).map((item) => item.row.number);
   await upsertIssues(db, keep);
   if (dropped.length) await db.delete(issues).where(and(eq(issues.repoId, current.id), inArray(issues.number, dropped)));
+  // An open issue not re-read (unchanged since the last run) still gets today's open PRs, before scoring reads them.
+  const reread = new Set(openNodes.map((node) => node.number));
+  for (const row of await db.select({ number: issues.number, features: issues.features }).from(issues).where(and(eq(issues.repoId, current.id), eq(issues.state, "open")))) {
+    const features = row.features as IssueFeatures | null;
+    const openPrs = named.get(row.number)?.length ?? 0;
+    if (!reread.has(row.number) && features && features.openPrs !== openPrs) {
+      await db.update(issues).set({ features: { ...features, openPrs } }).where(and(eq(issues.repoId, current.id), eq(issues.number, row.number)));
+    }
+  }
 
   const embedded = embeddingsEnabled() ? await embedMissing(db, current.id, options.embedFetch) : 0;
   const scored = await scoreOpenIssues(db, current, now);

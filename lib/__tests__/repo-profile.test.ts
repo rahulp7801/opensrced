@@ -756,6 +756,8 @@ test("no outside merge in the window: the last one is looked up, leaving out mai
   const f = profileFindings(p);
   assert.ok(f.some((x) => x.text === "No outside PR opened 1–4 months ago was merged; the last outside contributor's PR was merged on 5 March 2023." && x.examples[0].endsWith("/pull/4")));
   assert.ok(f.some((x) => x.text === "2 of 2 outside PRs opened 1–4 months ago got no comment or review from a maintainer."));
+  // rich: only some of the window's PRs read; an unread one may have been merged.
+  assert.ok(profileFindings({ ...p, window: { ...p.window, opened: 5 } }).some((x) => x.text === "None of the 2 outside PRs read (of 5 PRs opened 1–4 months ago) was merged; the last outside contributor's PR was merged on 5 March 2023."));
 
   const none = await fetchRepoProfile(client([[openPr()]], undefined, { merges: [merge("boss", "2026-08-01T00:00:00Z", 2)] }).client, "acme/app", NOW);
   assert.ok(profileFindings(none).some((x) => x.text === "No outside PR opened 1–4 months ago was merged, nor any of the 1 most recently updated merged PRs."));

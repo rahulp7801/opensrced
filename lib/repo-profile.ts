@@ -824,8 +824,11 @@ export function profileFindings(p: RepoProfile): Finding[] {
     out.push({ section: "pace", text: `${o.unanswered.count} of ${o.unanswered.of} outside PRs opened ${when} got no comment or review from a maintainer.`, examples: o.unanswered.examples });
   }
   const last = p.lastOutsideMerge;
-  if (last?.at) out.push({ section: "outcomes", text: `No outside PR opened ${when} was merged; the last outside contributor's PR was merged on ${dateText(last.at)}.`, examples: last.url ? [last.url] : [] });
-  else if (last && last.checked > 0) out.push({ section: "outcomes", text: `No outside PR opened ${when} was merged, nor any of the ${last.checked} most recently updated merged PRs.`, examples: [] });
+  // rich: 100 read of 192 opened; #3941, opened in the window but not read, was merged. Say only what was read.
+  const opened = p.window.opened ?? p.window.prs;
+  const none = opened > p.window.prs ? `None of the ${o.merged.of} outside PRs read (of ${opened} PRs opened ${when})` : `No outside PR opened ${when}`;
+  if (last?.at) out.push({ section: "outcomes", text: `${none} was merged; the last outside contributor's PR was merged on ${dateText(last.at)}.`, examples: last.url ? [last.url] : [] });
+  else if (last && last.checked > 0) out.push({ section: "outcomes", text: `${none} was merged, nor any of the ${last.checked} most recently updated merged PRs.`, examples: [] });
   else if (last) out.push({ section: "outcomes", text: "GitHub shows no merged pull requests in this repository.", examples: [] });
   const both = o.merged.count >= MIN_SAMPLE && o.closed >= MIN_SAMPLE;
   if (both && o.medianLinesMerged !== null && o.medianLinesClosed !== null) {

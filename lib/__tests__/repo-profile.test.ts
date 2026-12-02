@@ -73,7 +73,7 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   // click: the label alone says why.
   ["a rejected AI label", { labels: { nodes: [{ name: "rejected AI" }] } }, "ai_generated"],
   ["an ai-generated label", { labels: { nodes: [{ name: "ai-generated" }] } }, "ai_generated"],
-  ["an AI-assisted label is a disclosure, not a reason", { labels: { nodes: [{ name: "AI-assisted" }] } }, "unexplained"],
+  ["an AI-assisted label is a disclosure, not a reason", { labels: { nodes: [{ name: "AI-assisted" }] } }, "closed_silently"],
   // pyjanitor #1743: the author closed it, after the maintainer said this.
   ["a maintainer already on it (pyjanitor #1743)", withdrawn([
     say("thanks @SumanGouda however i'm already working on this; i should have been much clearer when replying to your message on the issue."),
@@ -95,7 +95,11 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["a maintainer review before the author closed it", closedPr({ login: "self", timelineItems: { nodes: [{ actor: SELF }] }, reviewSays: ["Needs a different approach."] }), "author_withdrew_after_feedback"],
   ["the author closing it with nobody answering", { login: "self", timelineItems: { nodes: [{ actor: SELF }] } }, "author_withdrew"],
   ["an author mentioning ChatGPT is not called out", withdrawn([say("I used ChatGPT for this, closing.", SELF)]), "author_withdrew"],
-  ["nothing said", {}, "unexplained"],
+  // pre-commit: closed by a maintainer without a word; unless some comments weren't read.
+  ["nothing said", {}, "closed_silently"],
+  ["comments not all read", { comments: { totalCount: 120, nodes: [] } }, "unexplained"],
+  ["a maintainer review with no reason in it", { reviewSays: ["Thanks."] }, "unexplained"],
+  ["no closer known", { timelineItems: { nodes: [] } }, "unexplained"],
 ];
 for (const [name, given, expected] of REASONS) {
   test(`close reason: ${name} → ${expected}`, () => {
@@ -106,9 +110,9 @@ for (const [name, given, expected] of REASONS) {
 
 test("close reason: only maintainers' and bots' words count, unless the author closed it themselves", () => {
   const own = closedPr({ login: "me", comments: { nodes: [say("duplicate of #3, sorry", { login: "me" })] } });
-  assert.equal(closeReason(own, TEAM), "unexplained", "closed by a maintainer: the author's words don't explain it");
+  assert.equal(closeReason(own, TEAM), "closed_silently", "closed by a maintainer: the author's words don't explain it");
   const passerBy = closedPr({ comments: { nodes: [say("this is out of scope imo", { login: "someone" })] } });
-  assert.equal(closeReason(passerBy, TEAM), "unexplained");
+  assert.equal(closeReason(passerBy, TEAM), "closed_silently");
 });
 
 const ASKS: Array<[string, RegExp, boolean]> = [

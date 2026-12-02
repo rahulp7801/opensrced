@@ -67,9 +67,10 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *  37: a pinned Renovate dashboard isn't listed as something maintainers ask for: clap;
  *  38: "a solution has been approved by a maintainer" is an approval step: textual; an outside merge after the
  *      window softens "rarely review … right now": serde; "change the things mentioned in comments" isn't an ask: express;
- *      a guide quote drops a closing "Also, please read:": eslint; a review quote drops bold "**": hatch),
+ *      a guide quote drops a closing "Also, please read:": eslint; a review quote drops bold "**": hatch;
+ *  39: a PR a maintainer closed without a word is "closed_silently", said under why PRs get closed: pre-commit),
  *  so a stored profile isn't served with the old verdict for up to a day. */
-export const PROFILE_RULES = 38;
+export const PROFILE_RULES = 39;
 
 /** The longest quote a finding carries. */
 const QUOTE_MAX = 200;
@@ -124,7 +125,7 @@ export type ProfilePr = {
 
 export const CLOSE_REASONS = [
   "not_assigned", "duplicate", "in_progress", "discuss_first", "out_of_scope", "deprecated", "elsewhere", "stale", "ai_generated",
-  "failing_checks", "author_withdrew_after_feedback", "author_withdrew", "unexplained",
+  "failing_checks", "author_withdrew_after_feedback", "author_withdrew", "closed_silently", "unexplained",
 ] as const;
 export type CloseReason = (typeof CLOSE_REASONS)[number];
 
@@ -235,7 +236,7 @@ export class RepoNotFoundError extends Error {
   }
 }
 
-type PatternReason = Exclude<CloseReason, "author_withdrew" | "author_withdrew_after_feedback" | "unexplained">;
+type PatternReason = Exclude<CloseReason, "author_withdrew" | "author_withdrew_after_feedback" | "closed_silently" | "unexplained">;
 // Close reasons, matched against what maintainers (or a stale bot) wrote last.
 // Order matters: the first match wins.
 const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
@@ -452,7 +453,12 @@ export function closeReason(pr: ProfilePr, team: Set<string>): CloseReason {
   }
   const author = pr.author?.login;
   const closer = pr.timelineItems?.nodes.at(-1)?.actor?.login;
-  if (!closer || closer !== author) return "unexplained";
+  if (!closer || closer !== author) {
+    // pre-commit: most outside PRs are closed by a maintainer without a word. Only when every comment and review was read.
+    const read = (c: { totalCount?: number; nodes: unknown[] } | null) => (c?.totalCount ?? 0) <= (c?.nodes.length ?? 0);
+    const spoke = notes.length > 0 || (pr.reviews?.nodes ?? []).some(byTeam(team, pr)) || !read(pr.comments) || !read(pr.reviews);
+    return closer && !spoke ? "closed_silently" : "unexplained";
+  }
   // The author's own last word often says why (pyjanitor #1714: "the
   // maintainers asked that the change be redirected to pandas-flavor"). Not
   // the AI pattern: an author mentioning ChatGPT is not being called out.
@@ -614,6 +620,7 @@ export const CLOSE_REASON_TEXT: Record<CloseReason, string> = {
   failing_checks: "tests or CI failing",
   author_withdrew_after_feedback: "closed by its own author after a maintainer's comment or review",
   author_withdrew: "closed by its own author, with no maintainer comment",
+  closed_silently: "closed by a maintainer without a comment",
   unexplained: "closed with no stated reason",
 };
 

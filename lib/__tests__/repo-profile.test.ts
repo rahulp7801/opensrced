@@ -102,6 +102,9 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["axum: a bare number", { maintainerSays: ["#3961 "] }, "duplicate"],
   ["see #N", { maintainerSays: ["See #3961."] }, "duplicate"],
   ["a number among other words", { maintainerSays: ["This touches the same code as #3961, thanks."] }, "unexplained"],
+  // marshmallow: vibe-coded already; PRs now need the issue assigned.
+  ["marshmallow: vibe-coded", { maintainerSays: ["Your AI assistant should have noticed that this had already been vibe-coded in #3073."] }, "ai_generated"],
+  ["marshmallow: require issue assignment", { maintainerSays: ["The underlying issue #1257 has been reopened. PRs will now require issue assignment."] }, "not_assigned"],
   // black: many PRs at once.
   ["black: >10 PRs at once", { maintainerSays: ["You opened >10 PRs at once with insufficient descriptions.\n\nI am going to close all the PRs you opened today. If you wish to contribute, please limit yourself to a small number (probably 1-2) of concurrently open PRs."] }, "too_many_prs"],
   ["opened 16 PRs in under an hour", { maintainerSays: ["This account opened 16 PRs in under an hour across unrelated projects."] }, "too_many_prs"],

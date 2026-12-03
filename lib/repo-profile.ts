@@ -258,17 +258,17 @@ const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
   ["not_assigned", /(without being assigned|not assigned to (the|this) issue|must be assigned|bypass(ing)? (the )?issue assignment|assign(ed)? (yourself|to the issue) (first|before)|claim the issue first)/i],
   // textual #6637: "Your PR has been closed due to a AI policy violation."
   // pip: "contravenes our [AI policy]", "not compliant with our AI policy", "a LLM coded PR", "heavily LLM assisted".
-  ["ai_generated", /\b((ai|llm)[- ](generated|coded|written|authored|identified)|generated (by|with|using) (an? )?(ai|llms?|chatgpt|copilot|claude)|heavily (ai|llm)[- ]assisted|autonomous (ai|llm)|chatgpt|ai slop|slop|ai[- ]polic(y|ies) violation|(violat(es|ed|ing|ion of)|contraven(e|es|ed|ing)|not (in )?complian(t|ce) with|(doesn'?t|does not|don'?t|do not|didn'?t|did not) (think (this|it|that) )?compl(y|ies) with) (the |our |this project'?s )?\[?ai[- ]polic(y|ies)|(see|read|follow|review|check|consult|refer to) (our|the|this project'?s) \[?ai[- ]polic(y|ies)|warned (\w+ ){0,4}about (our|the) ai[- ]polic(y|ies)|ai_policy\.(md|txt)|contributing\/(llm[-_]?ai|ai[-_]?llm|ai|llm)(?![\w-])|(code|prs?|pull requests?|changes?) (that (is|are|was|were) |)not (been )?(written|reviewed|checked|read) by (a )?humans?)\b/i],
+  ["ai_generated", /\b((ai|llm)[- ](generated|coded|written|authored|identified)|generated (by|with|using) (an? )?(ai|llms?|chatgpt|copilot|claude)|heavily (ai|llm)[- ]assisted|autonomous (ai|llm)|unattended (ai|llm|agents?)|(ai|llm) (misconduct|abuse|farming|spam)|(doubt|not sure)( if| whether| that)?( any| actual| a)? human( review| (ever )?(looked at|read|reviewed))|chatgpt|ai slop|slop|ai[- ]polic(y|ies) violation|(violat(es|ed|ing|ion of)|contraven(e|es|ed|ing)|not (in )?complian(t|ce) with|(doesn'?t|does not|don'?t|do not|didn'?t|did not) (think (this|it|that) )?compl(y|ies) with) (the |our |this project'?s )?\[?ai[- ]polic(y|ies)|(see|read|follow|review|check|consult|refer to) (our|the|this project'?s) \[?ai[- ]polic(y|ies)|warned (\w+ ){0,4}about (our|the) ai[- ]polic(y|ies)|ai_policy\.(md|txt)|contributing\/(llm[-_]?ai|ai[-_]?llm|ai|llm)(?![\w-])|(code|prs?|pull requests?|changes?) (that (is|are|was|were) |)not (been )?(written|reviewed|checked|read) by (a )?humans?)\b/i],
   // pyjanitor #1743: "i'm already working on this".
   ["in_progress", /\b(already (been )?working on (this|it|that)|already (being worked on|in progress)|(i|we) (already )?have (a|an open) (pr|fix|branch) for (this|it))\b/i],
   // ripgrep: "I'm going to take https://github.com/BurntSushi/ripgrep/pull/3491 instead".
-  ["duplicate", /\b(duplicate|dupe of|already (been )?(fixed|addressed|done|implemented)|superseded by|in favou?r of #?\d+|closing in favou?r|(take|taking|merge|merging|go with|going with|went with|do|use|using) (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+) instead|(go|going|went) with (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+)|(fixed|addressed|resolved) (by|in|with|via) ((this|the|another|a) )?((pr|pull request):? )?(#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+)|no longer (reproduces|reproducible|required|needed|necessary)|already (been |opened |open |an? |has |have ){0,3}(pr|pull request|fix)( (opened|open))? for)\b/i],
+  ["duplicate", /\b(duplicates?|dupe of|(an? )?existing (pr|pull request) for|(exact )?copy of (someone else'?s|another) (contribution|pr|pull request)|already (been )?(fixed|addressed|done|implemented)|superseded by|in favou?r of #?\d+|closing in favou?r|(take|taking|merge|merging|go with|going with|went with|do|use|using) (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+) instead|(go|going|went) with (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+)|(fixed|addressed|resolved) (by|in|with|via) ((this|the|another|a) )?((pr|pull request):? )?(#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+)|no longer (reproduces|reproducible|required|needed|necessary)|already (been |opened |open |an? |has |have |had |got ){0,3}(pr|pull request|fix)\b(?! (template|description|title|checklist)))\b/i],
   // axum #3962: the close note is only another PR's number.
   ["duplicate", /^\s*(?:see\s+)?#\d+\s*[.!]?\s*$/i],
   // sqlalchemy's PR gate: "This project accepts pull requests only for issues that a maintainer has already marked
   // with the **open for pull requests** label. That way we can settle on an approach before anyone spends time writing code."
   // FastAPI: "We ask people to only open PRs when it's explicitly requested by maintainers."
-  ["discuss_first", /\b(only (open|submit|send) (pull requests|prs) when (it'?s |it is |they'?re )?(explicitly )?(requested|asked)|accepts? (pull requests|prs) only for issues|open an issue first|discuss(ed|ion)? (this )?(first|before)|before (opening|submitting|sending) a (pr|pull request)|before a (pr|pull request) is (created|opened|made)|needs? (an? )?(issue|discussion|design|proposal)|not (been )?(agreed|discussed)|not approved for an? (pr|pull request)|open an? (github )?discussion( thread)?)\b/i],
+  ["discuss_first", /\b(only (open|submit|send) (pull requests|prs) when (it'?s |it is |they'?re )?(explicitly )?(requested|asked)|accepts? (pull requests|prs) only for issues|open an issue first|discuss(ed|ion)? (this )?(first|before)|before (opening|submitting|sending) a (pr|pull request)|before a (pr|pull request) is (created|opened|made)|needs? (an? )?(issue|discussion|design|proposal)|not (been )?(agreed|discussed)|not approved for an? (pr|pull request)|missing discussion|open an? (github )?discussion( thread)?)\b/i],
   // typer: "Closing, violates the [guidelines](…) on user contributions", "Closing, cf contribution guidelines."
   ["against_guidelines", /\b(violat(e|es|ed|ing|ion of)|(doesn'?t|does not|didn'?t|did not|not) follow(ing)?|against|cf\.?|per) (the |our |this project'?s )?\[?((user )?(contribution|contributing|contributor) )?guidelines?\b/i],
   // pyjanitor #1714: "redirect the PR to pandas-flavor", "move this into the pandas flavor repo".
@@ -277,7 +277,7 @@ const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
   ["deprecated", /\b((earmarked|slated|planned|scheduled|marked|up) for (deprecation|removal)|(is|are) (being )?deprecated|(will|going to) be (deprecated|removed)|on (its|their) way out)\b/i],
   // ripgrep: "not eager to maintain", "this approach is just too complicated", "not really a fan of adding …",
   // "too much of a pain for me to deal with".
-  ["out_of_scope", /\b(out of scope|won'?t fix|wontfix|not planned|not something we|(i|we) (don'?t|do not) (want|plan|intend)|(i|we)('d| would) rather not|not (a )?good fit|no plans to|decline|not (really )?a fan of|not eager to maintain|(don'?t|do not) want to maintain|too (complicated|complex|invasive)|too much (of a )?(pain|maintenance)|no,? thank(s| you)|(changes?|this|it) (is|are) pointless|(we|i)('re|'m| are| am) not interested in|(we|i)('re|'m| are| am) not (currently )?looking for (prs|pull requests|contributions))\b/i],
+  ["out_of_scope", /\b(out of scope|won'?t fix|wontfix|not planned|not something we|(i|we) (don'?t|do not) (want|plan|intend)|(i|we)('d| would) rather not|not (a )?good fit|no plans to|decline|not (really )?a fan of|not eager to maintain|(don'?t|do not) want to maintain|too (complicated|complex|invasive)|too much (of a )?(pain|maintenance)|no,? thank(s| you)|(changes?|this|it) (is|are) pointless|(we|i)('re|'m| are| am) not interested in|(we|i)('re|'m| are| am) not (currently )?looking for (prs|pull requests|contributions)|on purpose|by design|(i|we) (don'?t|do not) like (that|this|the idea))\b/i],
   // poetry: "Dead draft".
   ["stale", /\b(stale|inactiv(e|ity)|no (recent )?(activity|response)|abandoned|dead (draft|pr|pull request)|closing (this )?(due to|because of) (lack|inactivity))\b/i],
   ["failing_checks", /\b(tests? (are )?fail(ing|s)?|ci (is )?(failing|red|broken)|does(n'?t| not) pass|checks? fail)\b/i],
@@ -357,7 +357,8 @@ const POINTER_MAX_WORDS = 12;
  *  redesign, please feel free to get involved"). Dropped before ASKING looks, so another ask in the sentence still counts. */
 // marshmallow #3032: "Would you like to give it a go?" offers the work, it asks nothing of the PR.
 // pip: "Please be aware that maintainer time is short", "please note your PR will be closed without discussion" warn.
-const INVITATION = /\bplease,?\s+(?:feel free|understand|be aware|let (?:us|me) know|note,?\s+(?:that\s+)?(?:your|any|further|future)\s+[\w\s]{0,30}?\b(?:will|may|might|would)\b)|\b(?:would|do) you (?:like|want|care) to (?:give it a (?:go|try|shot)|have a go|take (?:a stab|it on|this on))\b/gi;
+// sympy: "I don't think that needs to block this PR", "When it needs to be moved multiplicatively?" say what needs doing, if anything.
+const INVITATION = /\b(?:(?:don'?t|do\s+not)\s+think|when|why|where|whether|if)\s+(?:that|this|it)\s+needs?\s+to\b|\bplease,?\s+(?:feel free|understand|be aware|let (?:us|me) know|note,?\s+(?:that\s+)?(?:your|any|further|future)\s+[\w\s]{0,30}?\b(?:will|may|might|would)\b)|\b(?:would|do) you (?:like|want|care) to (?:give it a (?:go|try|shot)|have a go|take (?:a stab|it on|this on))\b/gi;
 
 /** The first sentence in a comment that asks the contributor for something, verbatim, or null. Exported for tests. */
 export function requestIn(text: string): string | null {
@@ -396,8 +397,11 @@ const paths = (pr: ProfilePr) => (pr.files?.nodes ?? []).map((f) => f.path);
 const touchesTests = (pr: ProfilePr) => paths(pr).some((p) => TEST_PATH.test(p));
 const linked = (pr: ProfilePr) => (pr.closingIssuesReferences?.totalCount ?? 0) > 0;
 const round = (value: number | null, places = 0) => value === null ? null : Math.round(value * 10 ** places) / 10 ** places;
-/** A comment's own words: quoted lines ("> ...") are someone else's. */
-const ownWords = (body: string) => body.replace(/^\s*>.*$/gm, "");
+/** A comment's own words: quoted lines ("> ...") are someone else's, and a line crediting the tool that wrote the
+ *  comment is about the maintainer's tooling, not the PR (pytest: "🤖 Written by Claude Opus 5.5 via Claude Code for the
+ *  pytest maintainers; …", "_Generated by [Claude Code](…)_"). */
+const ownWords = (body: string) => body.replace(/^\s*>.*$/gm, "")
+  .replace(/^[\W_]*(?:written|generated|drafted)\s+(?:by|with)\s+\[?(?:claude|copilot|chatgpt|codex|cursor|gemini)\b.*$/gim, "");
 
 function tally(prs: ProfilePr[], test: (pr: ProfilePr) => boolean): Tally {
   const hits = prs.filter(test);

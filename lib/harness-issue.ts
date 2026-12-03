@@ -201,6 +201,9 @@ const PATCH = /^```(?:diff|patch)\b|^--- a\/.*\n\+\+\+ b\/|github\.com\/[\w.-]+\
 /** A newcomer asking for something to do or how to join, not a task (attrs #1620: "Looking to Contribute - What
  *  Should I Work On?"; urfave/cli #2505: "How can I become a member of the @urfave/cli team?"). */
 const ASKING_FOR_WORK = /\b(?:looking|want(?:ing)?|like) to contribute\b|\bwhat (?:should|can) I work on\b|\bbecome an? (?:member|maintainer|collaborator)\b/i;
+/** A tool's report posted about the project (gin #4910: "Third-party AI-assisted report on Gin (score 72.2/100, grade A)";
+ *  #4683: "AI代码审计报告：…", an AI code audit report). "AI-generated report crashes" in an AI app's tracker is a bug. */
+const AI_REPORT_TITLE = /^\s*(?:third[- ]party\s+)?(?:ai|llm)[- ](?:assisted|generated|powered)\s+(?:\w+\s+)?(?:report|audit)\s+(?:on|for|of)\b|^\s*(?:ai|llm)\s*代码审计报告/i;
 /** A title that says it tracks other work, as a "tracking issue" label does (nushell #19695: "Tracking: migration
  *  from …"; pluggy #628: "Tracking issue for 3.14 support"; click #2834: "Meta Issue for Future Parser Changes";
  *  "[Meta] …", "Umbrella: …"). */
@@ -308,6 +311,7 @@ export async function listOpenIssues(repoInput: string, token = process.env.OPEN
         // The issue itself (werkzeug #3285), or AI agents and their PRs on it (pre-commit #2530, #3410): either way, not for AI-written work.
         : callout ? `A maintainer pushed back on AI-written work here (@${callout.author?.login ?? "ghost"}: "${calloutSentence}").`
         : ASKING_FOR_WORK.test(i.title) ? "Someone asking what to work on or how to join, not a task."
+        : AI_REPORT_TITLE.test(i.title) ? "An AI tool's report about the project, not a task a maintainer asked for."
         : TRACKING_TITLE.test(i.title) ? "A tracking issue: the work is split into other issues."
         : PROPOSAL_TITLE.test(i.title) ? "Still being discussed: the fix isn't agreed yet."
         : notReadyLabel(labels.map((l) => l.toLowerCase())),

@@ -263,6 +263,8 @@ const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
   ["in_progress", /\b(already (been )?working on (this|it|that)|already (being worked on|in progress)|(i|we) (already )?have (a|an open) (pr|fix|branch) for (this|it))\b/i],
   // ripgrep: "I'm going to take https://github.com/BurntSushi/ripgrep/pull/3491 instead".
   ["duplicate", /\b(duplicate|dupe of|already (been )?(fixed|addressed|done|implemented)|superseded by|in favou?r of #?\d+|closing in favou?r|(take|taking|merge|merging|go with|going with|went with|do|use|using) (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+) instead|(go|going|went) with (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+)|(fixed|addressed|resolved) (by|in|with|via) ((this|the|another|a) )?((pr|pull request):? )?(#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+)|no longer (reproduces|reproducible|required|needed|necessary)|already (been |opened |open |an? |has |have ){0,3}(pr|pull request|fix)( (opened|open))? for)\b/i],
+  // axum #3962: the close note is only another PR's number.
+  ["duplicate", /^\s*(?:see\s+)?#\d+\s*[.!]?\s*$/i],
   // sqlalchemy's PR gate: "This project accepts pull requests only for issues that a maintainer has already marked
   // with the **open for pull requests** label. That way we can settle on an approach before anyone spends time writing code."
   // FastAPI: "We ask people to only open PRs when it's explicitly requested by maintainers."

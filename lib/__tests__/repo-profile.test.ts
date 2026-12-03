@@ -98,6 +98,10 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   // fastify: the issue was resolved by another PR.
   ["fastify: resolved with PR #N", { maintainerSays: ["The issue #6818 has been resolved with PR #7143. Thanks for the contribution!"] }, "duplicate"],
   ["fastify: resolved in this PR: link", { maintainerSays: ["This issue https://github.com/fastify/fastify/issues/6974 is resolved in this PR: https://github.com/fastify/fastify/pull/6975  Thanks for the contribution!"] }, "duplicate"],
+  // axum: a close note that is only another PR's number; one that mentions a number among other words isn't.
+  ["axum: a bare number", { maintainerSays: ["#3961 "] }, "duplicate"],
+  ["see #N", { maintainerSays: ["See #3961."] }, "duplicate"],
+  ["a number among other words", { maintainerSays: ["This touches the same code as #3961, thanks."] }, "unexplained"],
   // isort.
   ["isort: not reviewed by humans", { maintainerSays: ["We don't appreciate code that is not reviewed by humans. Thank you for being honest but please don't bother us with it."] }, "ai_generated"],
   ["isort: no longer reproduces", { reviewSays: ["After https://github.com/PyCQA/isort/pull/2614 this no longer reproduces. The test cases passes on `main`."] }, "duplicate"],

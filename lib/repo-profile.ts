@@ -80,7 +80,8 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *  45: "please see our AI policy" closes are AI closes, "would you like to give it a go?" isn't an ask: marshmallow;
  *  46: "go with #N", "fixed by #N", "I'd rather not", "decided in an issue before a PR"; stated reasons first on ties: black;
  *  47: a maintainer's review body is a close note; "violates the contribution guidelines" is its own reason: typer;
- *  "not reviewed by humans", "no longer reproduces", "too invasive": isort; the pallets AI-policy link: werkzeug; "contravenes our AI policy", "already an open PR for this": pip),
+ *  "not reviewed by humans", "no longer reproduces", "too invasive": isort; the pallets AI-policy link: werkzeug; "contravenes our AI policy", "already an open PR for this": pip;
+ *  "too_many_prs" is its own reason and a link to another PR's comment takes its reason: black; pytest, fd, cli/cli notes),
  *  so a stored profile isn't served with the old verdict for up to a day. */
 export const PROFILE_RULES = 47;
 

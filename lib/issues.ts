@@ -151,6 +151,9 @@ type ResolvedHint = { reason: string };
  *  verb or adverb ("Fixed by #1", "this was fixed in #2", "should be resolved by #3"). After a noun it names
  *  another fix (clap #6365: "the trailing-space behavior fixed by #6203"). */
 const STATUS_LEAD = /(?:^|[.!?:;()>*\n-]\s*|\b(?:is|was|were|are|be|been|being|got|get|gets|has|have|had|already|now|probably|likely|apparently|presumably|hopefully|partially|partly|also|just|finally|and)\s+)$/i;
+/** "merged in #N" is this issue's status only when its subject is this issue or its fix ("Merged in #12", "this has
+ *  been merged in #12"); axum #3904: "The `InnerPath` extractor was merged in PR #3856" says where a feature came from. */
+const MERGE_LEAD = /(?:^|[.!?:;()>*\n-]\s*|\b(?:this|it|that|fix)\s+(?:\w+\s+){0,2})$/i;
 
 function scanForResolved(raw: string, self?: number): string | null {
   // Curly apostrophes ("isn’t fixed", "it’s fixed") read as straight ones, for the patterns and the negation check.
@@ -161,7 +164,9 @@ function scanForResolved(raw: string, self?: number): string | null {
     for (const m of corpus.matchAll(new RegExp(re.source, `${re.flags}g`))) {
       if (hasNearbyNegation(corpus, m.index, m[0].length)) continue;
       if (own?.test(m[0])) continue;
-      if (re === RESOLVED_PATTERNS[0] && !STATUS_LEAD.test(corpus.slice(Math.max(0, m.index - 40), m.index))) continue;
+      const lead = corpus.slice(Math.max(0, m.index - 40), m.index);
+      if (re === RESOLVED_PATTERNS[0] && !STATUS_LEAD.test(lead)) continue;
+      if (re === RESOLVED_PATTERNS[0] && /^(merged|landed|shipped)$/i.test(m[1]) && !MERGE_LEAD.test(lead)) continue;
       return m[0].trim();
     }
   }

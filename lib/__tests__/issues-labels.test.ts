@@ -63,6 +63,11 @@ test("detectResolved: \"fixed by #N\" after a noun names another fix (clap #6365
   const body = (text: string) => detectResolved("t", text, [])?.reason ?? null;
   assert.equal(body("The same call site was touched in #6203 to fix the trailing-space bug.\n\nWorth verifying it doesn't affect the trailing-space behavior fixed by #6203."), null);
   assert.equal(body("A follow-up to the crash resolved in #12."), null);
+  // axum #3904: a feature merged in a PR isn't this issue's fix; the issue or its fix merged is.
+  assert.equal(body("The `InnerPath` extractor was merged in PR #3856 on 2026-09-25 and is not in the latest release."), null);
+  for (const [text, hit] of [["Merged in #789.", "Merged in #789"], ["I think this has been merged in #12 now.", "merged in #12"], ["The fix was merged in #40.", "merged in #40"]]) {
+    assert.equal(body(text), `body says "${hit}"`, text);
+  }
   for (const [text, hit] of [["Fixed by #12", "Fixed by #12"], ["I think this was fixed in #12.", "fixed in #12"], ["- resolved via PR #40", "resolved via PR #40"],
     ["Should be resolved by #7 now.", "resolved by #7"], ["The bug fixed by #3 is back? No. This has already been fixed in #9.", "fixed in #9"]]) {
     assert.equal(body(text), `body says "${hit}"`, text);

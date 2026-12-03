@@ -283,8 +283,8 @@ const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
 const CLOSE_LABELS: Array<[CloseReason, RegExp]> = [
   ["duplicate", /duplicate/i], ["out_of_scope", /wontfix|won't fix|invalid|not planned/i], ["stale", /stale/i],
   // click closes them with a "rejected AI" label and no comment (55 of its 59 closed outside PRs one autumn).
-  // pip: "resolution: AI policy".
-  ["ai_generated", /\b(?:rejected[- ]ai|ai[- ](?:generated|slop|junk|spam|polic(?:y|ies))|llm[- ]generated|slop)\b/i],
+  // pip: "resolution: AI policy". prettier: agentscan's bot labels an agent-run account's PR, a maintainer closes it unsaid.
+  ["ai_generated", /\b(?:rejected[- ]ai|ai[- ](?:generated|slop|junk|spam|polic(?:y|ies))|agentscan:automation|llm[- ]generated|slop)\b/i],
 ];
 
 const REVIEW_PATTERNS: Array<[ReviewAsk, RegExp]> = [

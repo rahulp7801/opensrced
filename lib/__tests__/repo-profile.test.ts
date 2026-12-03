@@ -81,6 +81,8 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["a contributing page on something else", { maintainerSays: ["https://palletsprojects.com/contributing/aiohttp-notes"] }, "unexplained"],
   // pip: its AI-policy label and the ways its maintainers say it; a PR already open; not looking for PRs.
   ["pip: the AI policy label", { labels: { nodes: [{ name: "resolution: AI policy" }] } }, "ai_generated"],
+  ["prettier: agentscan's automation label", { labels: { nodes: [{ name: "agentscan:automation-signals" }] } }, "ai_generated"],
+  ["prettier: agentscan's mixed label says too little", { labels: { nodes: [{ name: "agentscan:mixed-signals" }] } }, "closed_silently"],
   ["pip: contravenes the AI policy", { maintainerSays: ["Hello!  While we appreciate your interest in contributing to pip, your contribution does not meet our quality bar or otherwise contravenes our [AI policy](https://github.com/pypa/pip/blob/main/AI_POLICY.md)."] }, "ai_generated"],
   ["pip: not compliant", { maintainerSays: ["Thanks, but I believe this PR will cause performance regressions, and I suspect it's not compliant with our AI policy."] }, "ai_generated"],
   ["pip: not compliance", { maintainerSays: ["Thanks, but I believe this PR causes other regressions, and I suspect it is not compliance with our AI policy. I will open a fix shortly."] }, "ai_generated"],

@@ -123,6 +123,8 @@ type RepoNode = {
   pullRequests: { nodes: Array<Omit<PrRecord, "responseHours"> & { comments: { nodes: Event[] }; reviews: { nodes: Event[] } }> };
   /** The newest open PRs, read for the issues they name (issuesNamed). */
   openPulls?: { nodes: Array<{ number: number; title: string | null; body: string | null; author: { login: string; __typename?: string } | null }> } | null;
+  /** The newest closed, unmerged PRs, read the same way: earlier attempts at an issue. */
+  closedPulls?: RepoNode["openPulls"];
 };
 
 const REPO_QUERY = `
@@ -137,6 +139,9 @@ const REPO_QUERY = `
         }
       }
       openPulls: pullRequests(states: OPEN, first: 100, orderBy: {field: CREATED_AT, direction: DESC}) {
+        nodes { number title body author { login __typename } }
+      }
+      closedPulls: pullRequests(states: CLOSED, first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
         nodes { number title body author { login __typename } }
       }
     }
@@ -232,7 +237,7 @@ export type MappedIssue = {
 };
 
 /** One GraphQL issue → an issues row. Exported for tests. */
-export function mapIssue(node: IssueNode, repo: Pick<Repo, "id" | "owner" | "name" | "stars">, context: GraphContext | null, named?: Map<number, number[]>): MappedIssue {
+export function mapIssue(node: IssueNode, repo: Pick<Repo, "id" | "owner" | "name" | "stars">, context: GraphContext | null, named?: Map<number, number[]>, tried?: Map<number, number[]>): MappedIssue {
   const body = node.body ?? "";
   const closed = node.state === "CLOSED";
   // Before GitHub recorded a reason, "closed" meant completed.
@@ -242,7 +247,9 @@ export function mapIssue(node: IssueNode, repo: Pick<Repo, "id" | "owner" | "nam
   const prFiles = fix?.files?.nodes.map((file) => file.path) ?? [];
   const { scopeNodes, textNodes } = scopeNodesFor(node.title, body, prFiles, context);
   const linked = node.timelineItems.nodes.map((item) => item.source).filter((source) => source?.number);
-  const states = (state: string) => new Set(linked.filter((source) => source!.state === state).map((source) => source!.number)).size;
+  // Cross-references, plus the PRs naming it (issuesNamed): the server's token sees no cross-references.
+  const states = (state: string, naming?: Map<number, number[]>) =>
+    new Set([...linked.filter((source) => source!.state === state).map((source) => source!.number), ...(naming?.get(node.number) ?? [])]).size;
   const features: IssueFeatures = {
     ...contentSignals(body),
     labels: node.labels.nodes.map((label) => label.name.toLowerCase()),
@@ -250,11 +257,10 @@ export function mapIssue(node: IssueNode, repo: Pick<Repo, "id" | "owner" | "nam
     repoStars: repo.stars,
     comments: node.comments.totalCount,
     participants: node.participants.totalCount,
-    attempts: states("CLOSED"),
+    attempts: states("CLOSED", tried),
     graph: context && textNodes.length ? graphSignals(context.graph, textNodes, context.fanIn, context.modules) : null,
     assigned: node.assignees.totalCount > 0,
-    // Cross-references, plus the open PRs naming it: the server's token sees no cross-references.
-    openPrs: new Set([...linked.filter((source) => source!.state === "OPEN").map((source) => source!.number), ...(named?.get(node.number) ?? [])]).size,
+    openPrs: states("OPEN", named),
     firstResponseHours: firstMaintainerResponseHours(node.createdAt, node.author?.login, node.comments.nodes),
   };
   return {
@@ -372,19 +378,24 @@ export async function ingestRepo(db: Db, client: GitHubClient, repo: Repo, optio
   const [openNodes, closedNodes] = [await fetchIssues(["OPEN"], since), await fetchIssues(["CLOSED"], closedSince)];
 
   // ponytail: the newest 100 open PRs; an older one naming an issue leaves it looking free.
-  const named = issuesNamed((meta.openPulls?.nodes ?? []).map((pr) => ({ ...pr, bot: !!pr.author && isBotAuthor(pr.author) })), current.owner, current.name);
-  const mapped = [...openNodes, ...closedNodes].map((node) => mapIssue(node, current, context, named));
+  const naming = (pulls: RepoNode["openPulls"]) => issuesNamed((pulls?.nodes ?? []).map((pr) => ({ ...pr, bot: !!pr.author && isBotAuthor(pr.author) })), current.owner, current.name);
+  const named = naming(meta.openPulls);
+  // ponytail: the 100 most recently closed unmerged PRs; an older attempt drops out when its issue is re-read.
+  const tried = naming(meta.closedPulls);
+  const mapped = [...openNodes, ...closedNodes].map((node) => mapIssue(node, current, context, named, tried));
   const keep = mapped.filter((item) => !item.drop).map((item) => item.row);
   const dropped = mapped.filter((item) => item.drop).map((item) => item.row.number);
   await upsertIssues(db, keep);
   if (dropped.length) await db.delete(issues).where(and(eq(issues.repoId, current.id), inArray(issues.number, dropped)));
-  // An open issue not re-read (unchanged since the last run) still gets today's open PRs, before scoring reads them.
+  // An open issue not re-read (unchanged since the last run) still gets today's open PRs and attempts, before scoring reads them.
   const reread = new Set(openNodes.map((node) => node.number));
   for (const row of await db.select({ number: issues.number, features: issues.features }).from(issues).where(and(eq(issues.repoId, current.id), eq(issues.state, "open")))) {
     const features = row.features as IssueFeatures | null;
+    if (reread.has(row.number) || !features) continue;
     const openPrs = named.get(row.number)?.length ?? 0;
-    if (!reread.has(row.number) && features && features.openPrs !== openPrs) {
-      await db.update(issues).set({ features: { ...features, openPrs } }).where(and(eq(issues.repoId, current.id), eq(issues.number, row.number)));
+    const attempts = Math.max(features.attempts ?? 0, tried.get(row.number)?.length ?? 0);
+    if (features.openPrs !== openPrs || features.attempts !== attempts) {
+      await db.update(issues).set({ features: { ...features, openPrs, attempts } }).where(and(eq(issues.repoId, current.id), eq(issues.number, row.number)));
     }
   }
 

@@ -100,6 +100,9 @@ test("mapIssue: merged same-repo fix, unmerged fix, duplicate dropped", () => {
   const open = (fixture.open.data.repository.issues.nodes as IssueNode[]).find((node) => node.number === 1637)!;
   const openPrs = (node: IssueNode, named?: Map<number, number[]>) => (mapIssue(node, repo, null, named).row.features as IssueFeatures).openPrs;
   assert.deepEqual([openPrs(open), openPrs(open, new Map([[1637, [1648, 1700]]])), openPrs({ ...open, timelineItems: { nodes: [] } }, new Map([[1637, [1700]]]))], [2, 3, 1]);
+  // Earlier attempts: closed cross-references and the closed PRs naming it, each counted once.
+  const attempts = (node: IssueNode, tried?: Map<number, number[]>) => (mapIssue(node, repo, null, undefined, tried).row.features as IssueFeatures).attempts;
+  assert.deepEqual([attempts(get(1540)), attempts(get(1540), new Map([[1540, [1, 2]]])), attempts({ ...get(1540), timelineItems: { nodes: [] } }, new Map([[1540, [2]]])), attempts(get(1540), new Map([[9, [2]]]))], [1, 3, 1, 1]);
 });
 
 test("addToCatalog: canonical names from GitHub, idempotent; bad names and missing repos throw", async () => {
@@ -208,10 +211,14 @@ test("ingestRepo: an open PR naming an issue takes it, though the server's token
     { number: 1700, title: "Fix it", body: "Fixes #1637; also see #753.", author: { login: "someone" } },
     { number: 1701, title: "Bump deps", body: "Release notes: #1627", author: { login: "dependabot", __typename: "Bot" } },
   ] };
+  // And an earlier PR naming them was closed unmerged.
+  answer.data.repository.closedPulls = { nodes: [{ number: 1650, title: "Fix #753", body: "Also #1637.", author: { login: "earlier" } }] };
   await withEnv({ VOYAGE_API_KEY: undefined }, () => ingestRepo(db, fakeGitHub({ open, repo: answer }).client, repo, { now: new Date("2026-11-06T12:00:00Z"), loadGraph: async () => graph }));
   const rows = await db.select({ number: issues.number, features: issues.features }).from(issues).where(and(eq(issues.repoId, repo.id), eq(issues.state, "open")));
   const openPrs = new Map(rows.map((r) => [r.number, (r.features as IssueFeatures).openPrs]));
   assert.deepEqual([openPrs.get(1637), openPrs.get(753), openPrs.get(1627)], [1, 1, 0], "re-read, not re-read, a bot's PR");
+  const attempts = new Map(rows.map((r) => [r.number, (r.features as IssueFeatures).attempts]));
+  assert.deepEqual([attempts.get(1637), attempts.get(753), attempts.get(1627)], [1, 1, 0], "re-read, not re-read, not named");
 });
 
 test("ingestCatalog: catalog repos only, failures reported, deadline respected", async () => {

@@ -486,7 +486,8 @@ export function closeReason(pr: ProfilePr, team: Set<string>): CloseReason {
   if (!closer || closer !== author) {
     // pre-commit: most outside PRs are closed by a maintainer without a word. Only when every comment and review was read.
     const read = (c: { totalCount?: number; nodes: unknown[] } | null) => (c?.totalCount ?? 0) <= (c?.nodes.length ?? 0);
-    const spoke = notes.length > 0 || (pr.reviews?.nodes ?? []).some(byTeam(team, pr)) || !read(pr.comments) || !read(pr.reviews);
+    // A bot's note that gave no reason (setuptools' merge queue notice) isn't anyone speaking.
+    const spoke = comments.some(byTeam(team, pr)) || (pr.reviews?.nodes ?? []).some(byTeam(team, pr)) || !read(pr.comments) || !read(pr.reviews);
     return closer && !spoke ? "closed_silently" : "unexplained";
   }
   // The author's own last word often says why (pyjanitor #1714: "the

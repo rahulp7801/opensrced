@@ -152,6 +152,8 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["comments not all read", { comments: { totalCount: 120, nodes: [] } }, "unexplained"],
   ["a maintainer review with no reason in it", { reviewSays: ["Thanks."] }, "unexplained"],
   ["no closer known", { timelineItems: { nodes: [] } }, "unexplained"],
+  // setuptools: a merge bot's notice says nothing for the maintainer who closed it.
+  ["only a bot's unrelated notice", { comments: { nodes: [say("This pull request does not currently match the merge queue conditions, so it cannot be queued from here.", BOT)] } }, "closed_silently"],
 ];
 for (const [name, given, expected] of REASONS) {
   test(`close reason: ${name} → ${expected}`, () => {

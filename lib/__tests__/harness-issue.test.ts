@@ -157,6 +157,9 @@ test("listOpenIssues: reads open PRs past the newest 100, and a comment linking 
     issue(3793, "A ready branch with the fix plus a regression test:\n\nhttps://github.com/Lushiyao5/bat/tree/fix/allow-header-order", ""),
     issue(3794, "See https://github.com/sharkdp/bat/tree/master/src for the code.", ""),
     issue(3795, "t", "Hi @Kludex, I would like to work on this if this issue is available."),
+    // prettier #20408: work begun, a PR promised; asking whether anyone has started isn't a claim.
+    issue(20408, "t", "Hi @CaliLuke mind if i submit a PR for this? Or are you working on it?  Well I've begun work on it, I'll put in a PR soon"),
+    issue(20409, "t", "Has anyone started working on this? I'll put in a word with the team."),
     // werkzeug #3285: a maintainer calling the issue AI slop; anyone else saying so, or a maintainer talking about AI code, doesn't count.
     { ...issue(3285, "t", ""), comments: { totalCount: 1, nodes: [{ body: "@Wisernage your AI slop is not welcome here. https://palletsprojects.com/contributing/llm-ai", author: { login: "ThiefMaster" }, authorAssociation: "MEMBER", createdAt: "2026-09-24T00:00:00Z" }] } },
     issue(3286, "t", "This looks AI-generated to me."),
@@ -188,7 +191,8 @@ test("listOpenIssues: reads open PRs past the newest 100, and a comment linking 
     [15983, `claimed by @w: "I'm interested in working on this"`],
     [3068, `claimed by @w: "I'd be happy to open a PR"`], [3069, `claimed by @w: "may I open a PR"`], [3070, null],
     [6146, `offered to @hoodmane by @w: "@hoodmane would you like to open a PR"`], [6147, `offered to @someone by @w: "@someone feel free to send a PR"`], [6148, null],
-    [3793, "the issue links a fix branch: github.com/Lushiyao5/bat/tree/fix/allow-header-order"], [3794, null], [3795, `claimed by @w: "I would like to work on this"`], [3285, null], [3286, null], [13802, null], [2954, null], [3287, null], [2530, null]]);
+    [3793, "the issue links a fix branch: github.com/Lushiyao5/bat/tree/fix/allow-header-order"], [3794, null], [3795, `claimed by @w: "I would like to work on this"`],
+    [20408, `claimed by @w: "I've begun work on it"`], [20409, null], [3285, null], [3286, null], [13802, null], [2954, null], [3287, null], [2530, null]]);
   assert.equal(list.issues.find((i) => i.number === 13802)?.notReady, null);
   assert.equal(list.issues.find((i) => i.number === 2954)?.notReady, "Opened by a bot (@renovate-bot): an automated dashboard or report, not a task a person asked for.");
   assert.equal(list.issues.find((i) => i.number === 3285)?.notReady, 'A maintainer pushed back on AI-written work here (@ThiefMaster: "@Wisernage your AI slop is not welcome here. https://palletsprojects.com/contributing/llm-ai").');

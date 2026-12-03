@@ -35,7 +35,7 @@ const RESOLVED_PATTERNS: RegExp[] = [
   // …nor "the conversation where this is already addressed" (pre-commit #1119: discussed, not fixed).
   /(?<!\b(?:once|until|till|when|after|if|unless|before|where)\s+)\bthis\s+(?:is|was|has\s+been)\s+(?:already\s+)?(fixed|resolved|solved|addressed|merged|shipped|released)\b/i,
   // "this is fixed on main", "looks fixed in master" (cheerio #5368, marked #4229: open, fixed on the default branch)
-  /\b(?:is|looks|seems|appears)\s+(?:to\s+be\s+)?(?:already\s+)?fixed\s+(?:on|in)\s+(?:`?(?:main|master|trunk)`?|the\s+(?:main|default)\s+branch)\b/i,
+  /\b(?:is|looks|seems|appears)\s+(?:to\s+be\s+)?(?:already\s+)?fixed\s+(?:on|in)\s+(?:`(?:main|master|trunk)`|(?:main|master|trunk|the\s+(?:main|default)\s+branch)\b)/i,
   // "duplicate of #123" / "dup of #456"
   /\b(?:duplicate|dup)\s+of\s+#?(\d+)/i,
   // "closing as fixed/resolved/duplicate/obsolete"

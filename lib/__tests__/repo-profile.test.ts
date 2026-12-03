@@ -102,6 +102,8 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["axum: a bare number", { maintainerSays: ["#3961 "] }, "duplicate"],
   ["see #N", { maintainerSays: ["See #3961."] }, "duplicate"],
   ["a number among other words", { maintainerSays: ["This touches the same code as #3961, thanks."] }, "unexplained"],
+  // requests: a kind of PR the project doesn't take.
+  ["requests: won't take stylistic PRs", { maintainerSays: ["Hi @x, we generally won't take stylistic PRs as they're largely subjective and tend to lead to unnecessary commit churn."] }, "out_of_scope"],
   // marshmallow: vibe-coded already; PRs now need the issue assigned.
   ["marshmallow: vibe-coded", { maintainerSays: ["Your AI assistant should have noticed that this had already been vibe-coded in #3073."] }, "ai_generated"],
   ["marshmallow: require issue assignment", { maintainerSays: ["The underlying issue #1257 has been reopened. PRs will now require issue assignment."] }, "not_assigned"],

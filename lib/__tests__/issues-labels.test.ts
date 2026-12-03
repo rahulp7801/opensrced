@@ -49,6 +49,8 @@ test("detectResolved: an open issue a comment says is fixed on the default branc
     assert.match(said(body) ?? "", /^comment by @m \(maintainer\) says "/, body);
   }
   assert.match(said("Yes — #1294 was merged and covers both `peek()` and truthiness.") ?? "", /says "#1294 was merged"/, "more-itertools #1268");
+  assert.match(said("`jaraco.context` is vendored at version 6.1.0, so I don't think anything needs to be done here.") ?? "", /says "don't think anything needs to be done"/, "setuptools #5235");
+  assert.equal(said("Do you think anything needs to be done here?"), null, "a question");
   assert.match(said("This looks fixed on `main` by #19880. It should be in the next minor release.") ?? "", /says "looks fixed on `main`"$/, "prettier #20378: the quote keeps its closing backtick");
   for (const body of ["#12 was merged but it's still broken here.", "It is not fixed on main yet.", "Should be fixed in main once #12 lands? No, still broken.", "Fixed in the docs only.",
     "This is already fixed in a fork, and the fix is already included in the latest release 🙂",

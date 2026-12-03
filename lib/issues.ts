@@ -42,6 +42,8 @@ const RESOLVED_PATTERNS: RegExp[] = [
   /\b(?:closing|mark(?:ing)?)\s+(?:as|this\s+as)\s+(fixed|resolved|duplicate|obsolete|stale)\b/i,
   // "already merged/released/shipped in <version>"
   /\balready\s+(merged|released|shipped|landed|fixed)\s+in\s+(?:v?\d+\.\d+|master|main|trunk|the\s+\w+\s+release)/i,
+  // setuptools #5235: "jaraco.context is vendored at version 6.1.0, so I don't think anything needs to be done here".
+  /\b(?:(?:don'?t|do\s+not)\s+think\s+(?:that\s+)?anything|nothing)\s+(?:needs|has)\s+to\s+be\s+(?:done|changed)\b/i,
   // Status prefix on the title: [RESOLVED] foo, (FIXED) bar
   /^\s*[\[\(]\s*(RESOLVED|FIXED|DUPLICATE|CLOSED|DONE|OBSOLETE|STALE)\s*[\]\)]/i,
 ];

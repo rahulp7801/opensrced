@@ -172,6 +172,9 @@ test("listOpenIssues: reads open PRs past the newest 100, and a comment linking 
     issue(4256, "t", "I reproduced this locally and prepared a narrow fix: it raises ValueError for a negative amount."),
     issue(4241, "t", "The test-only change described above is pushed to a branch: https://github.com/sharkdp/bat/compare/main...Shanmukh-l33t:bat:test/nested-live-refresh"),
     issue(4242, "t", "The difference is visible in https://github.com/sharkdp/bat/compare/v1.0...v1.1 already."),
+    // pytest #15376, #15473: "investigate and work on", "put together a local patch".
+    issue(15376, "t", "I'd like to investigate and work on this issue. I have reviewed the encoding trade-offs."),
+    issue(15473, "t", "Hi. I read the thread and put together a local patch matching the follow-up spec in the comment above."),
     // werkzeug #3285: a maintainer calling the issue AI slop; anyone else saying so, or a maintainer talking about AI code, doesn't count.
     { ...issue(3285, "t", ""), comments: { totalCount: 1, nodes: [{ body: "@Wisernage your AI slop is not welcome here. https://palletsprojects.com/contributing/llm-ai", author: { login: "ThiefMaster" }, authorAssociation: "MEMBER", createdAt: "2026-09-24T00:00:00Z" }] } },
     issue(3286, "t", "This looks AI-generated to me."),
@@ -205,7 +208,8 @@ test("listOpenIssues: reads open PRs past the newest 100, and a comment linking 
     [6146, `offered to @hoodmane by @w: "@hoodmane would you like to open a PR"`], [6147, `offered to @someone by @w: "@someone feel free to send a PR"`], [6148, null],
     [3793, "the issue links a fix branch: github.com/Lushiyao5/bat/tree/fix/allow-header-order"], [3794, null], [3795, `claimed by @w: "I would like to work on this"`],
     [20408, `claimed by @w: "I've begun work on it"`], [20409, null], [3125, `claimed by @w: "fails on master and passes with the change"`],
-    [4276, `claimed by @w: "I'd like to fix this"`], [4256, `claimed by @w: "prepared a narrow fix"`], [4241, "a fix branch is linked in a comment by @w"], [4242, null], [3285, null], [3286, null], [13802, null], [2954, null], [3287, null], [2530, null]]);
+    [4276, `claimed by @w: "I'd like to fix this"`], [4256, `claimed by @w: "prepared a narrow fix"`], [4241, "a fix branch is linked in a comment by @w"], [4242, null],
+    [15376, `claimed by @w: "I'd like to investigate and work on this"`], [15473, `claimed by @w: "put together a local patch"`], [3285, null], [3286, null], [13802, null], [2954, null], [3287, null], [2530, null]]);
   assert.equal(list.issues.find((i) => i.number === 13802)?.notReady, null);
   assert.equal(list.issues.find((i) => i.number === 2954)?.notReady, "Opened by a bot (@renovate-bot): an automated dashboard or report, not a task a person asked for.");
   assert.equal(list.issues.find((i) => i.number === 3285)?.notReady, 'A maintainer pushed back on AI-written work here (@ThiefMaster: "@Wisernage your AI slop is not welcome here. https://palletsprojects.com/contributing/llm-ai").');

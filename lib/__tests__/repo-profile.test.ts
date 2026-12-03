@@ -76,6 +76,23 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["poetry: not interested", { maintainerSays: ["We are not interested in adding any example of CI config in the docs."] }, "out_of_scope"],
   ["poetry: I'm not interested", { maintainerSays: ["I'm not interested in maintaining this."] }, "out_of_scope"],
   ["poetry: dead draft", { maintainerSays: ["Dead draft"] }, "stale"],
+  // pallets: the policy page's link alone, without the "rejected AI" label.
+  ["pallets: the AI policy page", { maintainerSays: ["https://palletsprojects.com/contributing/llm-ai"] }, "ai_generated"],
+  ["a contributing page on something else", { maintainerSays: ["https://palletsprojects.com/contributing/aiohttp-notes"] }, "unexplained"],
+  // pip: its AI-policy label and the ways its maintainers say it; a PR already open; not looking for PRs.
+  ["pip: the AI policy label", { labels: { nodes: [{ name: "resolution: AI policy" }] } }, "ai_generated"],
+  ["pip: contravenes the AI policy", { maintainerSays: ["Hello!  While we appreciate your interest in contributing to pip, your contribution does not meet our quality bar or otherwise contravenes our [AI policy](https://github.com/pypa/pip/blob/main/AI_POLICY.md)."] }, "ai_generated"],
+  ["pip: not compliant", { maintainerSays: ["Thanks, but I believe this PR will cause performance regressions, and I suspect it's not compliant with our AI policy."] }, "ai_generated"],
+  ["pip: not compliance", { maintainerSays: ["Thanks, but I believe this PR causes other regressions, and I suspect it is not compliance with our AI policy. I will open a fix shortly."] }, "ai_generated"],
+  ["pip: doesn't comply", { maintainerSays: ["I don't think this complies with our AI policy so I'm closing it."] }, "ai_generated"],
+  ["pip: an LLM coded PR", { maintainerSays: ["See https://github.com/pypa/pip/issues/13984#issuecomment-5061386990. We don't need a LLM coded PR here."] }, "ai_generated"],
+  ["pip: banned before", { maintainerSays: ["Closing this PR because it does not align with the design discussions in the issue, and because there was a specific maintainer request that contributions for this change not be generated using LLMs. The author has also previously been banned for submitting AI-generated PRs."] }, "ai_generated"],
+  ["generated using an LLM", { maintainerSays: ["This was clearly generated using an LLM."] }, "ai_generated"],
+  ["complying with the AI policy is no reason", { maintainerSays: ["Thanks, this complies with our AI policy; closing as we went another way."] }, "unexplained"],
+  ["pip: an open PR already", { maintainerSays: ["There's already an open PR for this: #13936. Please check the issue more closely before opening a PR next time."] }, "duplicate"],
+  ["pip: a PR already opened", { maintainerSays: ["There has already been a PR opened for this: https://github.com/pypa/pip/pull/14233."] }, "duplicate"],
+  ["pip: a fix already opened", { maintainerSays: ["Thanks for the contribution, but I think @notatallshaw has already opened a fix for this."] }, "duplicate"],
+  ["pip: not looking for PRs", { maintainerSays: ["We are not currently looking for PRs on this issue. The way forward is almost certainly to follow PEP 766."] }, "out_of_scope"],
   // isort.
   ["isort: not reviewed by humans", { maintainerSays: ["We don't appreciate code that is not reviewed by humans. Thank you for being honest but please don't bother us with it."] }, "ai_generated"],
   ["isort: no longer reproduces", { reviewSays: ["After https://github.com/PyCQA/isort/pull/2614 this no longer reproduces. The test cases passes on `main`."] }, "duplicate"],
@@ -241,6 +258,12 @@ const REQUESTS: Array<[string, string | null]> = [
   ["Here's how we could do that. Would you like to give it a go?", null],
   ["Please understand that this is not the only PR we need to review.", null],
   ["Would you like to add a test for it?", "Would you like to add a test for it?"],
+  // pip: warnings and notices aren't asks; an ask after "please note" still is.
+  ["If you submit further contributions that violates our AI policy, please note your PR will be closed without discussion.", null],
+  ["Please be aware that maintainer time is short on this project, so there could be some delay before you get a response.", null],
+  ["If anyone knows whether this could be an issue, please let us know here.", null],
+  ["Please note that the news entry needs to go in news/.", "Please note that the news entry needs to go in news/."],
+  ["Please check the issue more closely before opening a PR next time.", "Please check the issue more closely before opening a PR next time."],
 ];
 for (const [text, expected] of REQUESTS) {
   test(`requestIn: ${JSON.stringify(text.slice(0, 40))} → ${expected === null ? "none" : "the sentence"}`, () => assert.equal(requestIn(text), expected));

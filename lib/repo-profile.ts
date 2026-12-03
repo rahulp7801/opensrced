@@ -80,7 +80,7 @@ export const PROFILE_TTL_MS = 24 * 60 * 60_000;
  *  45: "please see our AI policy" closes are AI closes, "would you like to give it a go?" isn't an ask: marshmallow;
  *  46: "go with #N", "fixed by #N", "I'd rather not", "decided in an issue before a PR"; stated reasons first on ties: black;
  *  47: a maintainer's review body is a close note; "violates the contribution guidelines" is its own reason: typer;
- *  "not reviewed by humans", "no longer reproduces", "too invasive": isort),
+ *  "not reviewed by humans", "no longer reproduces", "too invasive": isort; the pallets AI-policy link: werkzeug; "contravenes our AI policy", "already an open PR for this": pip),
  *  so a stored profile isn't served with the old verdict for up to a day. */
 export const PROFILE_RULES = 47;
 
@@ -257,11 +257,12 @@ const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
   // pydantic's bot: "You do not have permission to open a PR without being assigned to the issue".
   ["not_assigned", /(without being assigned|not assigned to (the|this) issue|must be assigned|bypass(ing)? (the )?issue assignment|assign(ed)? (yourself|to the issue) (first|before)|claim the issue first)/i],
   // textual #6637: "Your PR has been closed due to a AI policy violation."
-  ["ai_generated", /\b(ai[- ]generated|llm[- ]generated|generated (by|with) (an? )?(ai|llm|chatgpt|copilot|claude)|chatgpt|ai slop|slop|ai[- ]polic(y|ies) violation|violat(es|ed|ing|ion of) (the |our |this project'?s )?ai[- ]polic(y|ies)|(see|read|follow|review|check|consult|refer to) (our|the|this project'?s) \[?ai[- ]polic(y|ies)|warned (\w+ ){0,4}about (our|the) ai[- ]polic(y|ies)|ai_policy\.(md|txt)|(code|prs?|pull requests?|changes?) (that (is|are|was|were) |)not (been )?(written|reviewed|checked|read) by (a )?humans?)\b/i],
+  // pip: "contravenes our [AI policy]", "not compliant with our AI policy", "a LLM coded PR", "heavily LLM assisted".
+  ["ai_generated", /\b((ai|llm)[- ](generated|coded|written|authored|identified)|generated (by|with|using) (an? )?(ai|llms?|chatgpt|copilot|claude)|heavily (ai|llm)[- ]assisted|autonomous (ai|llm)|chatgpt|ai slop|slop|ai[- ]polic(y|ies) violation|(violat(es|ed|ing|ion of)|contraven(e|es|ed|ing)|not (in )?complian(t|ce) with|(doesn'?t|does not|don'?t|do not|didn'?t|did not) (think (this|it|that) )?compl(y|ies) with) (the |our |this project'?s )?\[?ai[- ]polic(y|ies)|(see|read|follow|review|check|consult|refer to) (our|the|this project'?s) \[?ai[- ]polic(y|ies)|warned (\w+ ){0,4}about (our|the) ai[- ]polic(y|ies)|ai_policy\.(md|txt)|contributing\/(llm[-_]?ai|ai[-_]?llm|ai|llm)(?![\w-])|(code|prs?|pull requests?|changes?) (that (is|are|was|were) |)not (been )?(written|reviewed|checked|read) by (a )?humans?)\b/i],
   // pyjanitor #1743: "i'm already working on this".
   ["in_progress", /\b(already (been )?working on (this|it|that)|already (being worked on|in progress)|(i|we) (already )?have (a|an open) (pr|fix|branch) for (this|it))\b/i],
   // ripgrep: "I'm going to take https://github.com/BurntSushi/ripgrep/pull/3491 instead".
-  ["duplicate", /\b(duplicate|dupe of|already (been )?(fixed|addressed|done|implemented)|superseded by|in favou?r of #?\d+|closing in favou?r|(take|taking|merge|merging|go with|going with|went with|do|use|using) (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+) instead|(go|going|went) with (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+)|(fixed|addressed|resolved) (by|in) (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+)|no longer (reproduces|reproducible|required|needed|necessary))\b/i],
+  ["duplicate", /\b(duplicate|dupe of|already (been )?(fixed|addressed|done|implemented)|superseded by|in favou?r of #?\d+|closing in favou?r|(take|taking|merge|merging|go with|going with|went with|do|use|using) (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+) instead|(go|going|went) with (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+)|(fixed|addressed|resolved) (by|in) (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+)|no longer (reproduces|reproducible|required|needed|necessary)|already (been |opened |open |an? |has |have ){0,3}(pr|pull request|fix)( (opened|open))? for)\b/i],
   // sqlalchemy's PR gate: "This project accepts pull requests only for issues that a maintainer has already marked
   // with the **open for pull requests** label. That way we can settle on an approach before anyone spends time writing code."
   // FastAPI: "We ask people to only open PRs when it's explicitly requested by maintainers."
@@ -274,7 +275,7 @@ const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
   ["deprecated", /\b((earmarked|slated|planned|scheduled|marked|up) for (deprecation|removal)|(is|are) (being )?deprecated|(will|going to) be (deprecated|removed)|on (its|their) way out)\b/i],
   // ripgrep: "not eager to maintain", "this approach is just too complicated", "not really a fan of adding …",
   // "too much of a pain for me to deal with".
-  ["out_of_scope", /\b(out of scope|won'?t fix|wontfix|not planned|not something we|(i|we) (don'?t|do not) (want|plan|intend)|(i|we)('d| would) rather not|not (a )?good fit|no plans to|decline|not (really )?a fan of|not eager to maintain|(don'?t|do not) want to maintain|too (complicated|complex|invasive)|too much (of a )?(pain|maintenance)|no,? thank(s| you)|(changes?|this|it) (is|are) pointless|(we|i)('re|'m| are| am) not interested in)\b/i],
+  ["out_of_scope", /\b(out of scope|won'?t fix|wontfix|not planned|not something we|(i|we) (don'?t|do not) (want|plan|intend)|(i|we)('d| would) rather not|not (a )?good fit|no plans to|decline|not (really )?a fan of|not eager to maintain|(don'?t|do not) want to maintain|too (complicated|complex|invasive)|too much (of a )?(pain|maintenance)|no,? thank(s| you)|(changes?|this|it) (is|are) pointless|(we|i)('re|'m| are| am) not interested in|(we|i)('re|'m| are| am) not (currently )?looking for (prs|pull requests|contributions))\b/i],
   // poetry: "Dead draft".
   ["stale", /\b(stale|inactiv(e|ity)|no (recent )?(activity|response)|abandoned|dead (draft|pr|pull request)|closing (this )?(due to|because of) (lack|inactivity))\b/i],
   ["failing_checks", /\b(tests? (are )?fail(ing|s)?|ci (is )?(failing|red|broken)|does(n'?t| not) pass|checks? fail)\b/i],
@@ -282,7 +283,8 @@ const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
 const CLOSE_LABELS: Array<[CloseReason, RegExp]> = [
   ["duplicate", /duplicate/i], ["out_of_scope", /wontfix|won't fix|invalid|not planned/i], ["stale", /stale/i],
   // click closes them with a "rejected AI" label and no comment (55 of its 59 closed outside PRs one autumn).
-  ["ai_generated", /\b(?:rejected[- ]ai|ai[- ](?:generated|slop|junk|spam)|llm[- ]generated|slop)\b/i],
+  // pip: "resolution: AI policy".
+  ["ai_generated", /\b(?:rejected[- ]ai|ai[- ](?:generated|slop|junk|spam|polic(?:y|ies))|llm[- ]generated|slop)\b/i],
 ];
 
 const REVIEW_PATTERNS: Array<[ReviewAsk, RegExp]> = [
@@ -350,7 +352,8 @@ const POINTER_MAX_WORDS = 12;
 /** "Please feel free to …" invites, it doesn't ask (httpx, closing a PR: "if you're interested in the `hip`
  *  redesign, please feel free to get involved"). Dropped before ASKING looks, so another ask in the sentence still counts. */
 // marshmallow #3032: "Would you like to give it a go?" offers the work, it asks nothing of the PR.
-const INVITATION = /\bplease,?\s+(?:feel free|understand)\b|\b(?:would|do) you (?:like|want|care) to (?:give it a (?:go|try|shot)|have a go|take (?:a stab|it on|this on))\b/gi;
+// pip: "Please be aware that maintainer time is short", "please note your PR will be closed without discussion" warn.
+const INVITATION = /\bplease,?\s+(?:feel free|understand|be aware|let (?:us|me) know|note,?\s+(?:that\s+)?(?:your|any|further|future)\s+[\w\s]{0,30}?\b(?:will|may|might|would)\b)|\b(?:would|do) you (?:like|want|care) to (?:give it a (?:go|try|shot)|have a go|take (?:a stab|it on|this on))\b/gi;
 
 /** The first sentence in a comment that asks the contributor for something, verbatim, or null. Exported for tests. */
 export function requestIn(text: string): string | null {

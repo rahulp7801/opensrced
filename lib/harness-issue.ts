@@ -158,7 +158,7 @@ export type IssueList = { repo: string; issues: ListedIssue[]; archived?: boolea
 
 /** Someone saying they're on it. Where only collaborators can open PRs (uvicorn, starlette), a claim or a
  *  ready branch in the issue is all there is. ponytail: first-person phrases only; a claim gone stale still counts. */
-const CLAIM = /\b(?:(?:i'?ll|i\s+will|i'?d\s+like\s+to|i\s+would\s+like\s+to|let\s+me)\s+(?:take|work\s+on|pick\s+up|tackle|grab)\s+(?:this|it)\b|(?:i'?m|i\s+am)\s+interested\s+in\s+(?:working\s+on|taking|picking\s+up|fixing)\s+(?:this|it)\b|(?:i'?m|i\s+am|we'?re|we\s+are|our\s+team\s+is)\s+(?:already\s+)?working\s+on\s+(?:this|it|a\s+fix)\b|(?:ready|my)\s+fix\s+branch\b|(?:i'?ll|i\s+will)\s+(?:open|submit|send|raise|make|create|put\s+(?:in|up))\s+a\s+(?:pr|pull\s+request)\b|(?:i'?ve|i\s+have)\s+(?:already\s+)?(?:begun|started)\s+(?:work(?:ing)?\s+)?on\s+(?:this|it|a\s+fix)\b|(?:fails?|failed)\s+(?:on|against)\s+(?:master|main|trunk)\s+and\s+pass(?:es|ed)?\s+with\s+(?:the|my|this)\s+(?:change|fix|patch)\b|(?:i'?d\s+be|i'?m|i\s+am)\s+happy\s+to\s+(?:open|submit|send|raise)\s+a\s+(?:pr|pull\s+request)\b|(?:may|can|could)\s+i\s+(?:open|submit|send|raise)\s+a\s+(?:pr|pull\s+request)\b|opening\s+a\s+(?:pr|pull\s+request)\b|(?:(?:i|and)\s+have|i'?ve\s+got)\s+(?:a\s+)?(?:(?:small|simple|quick|working|tested|local)\s+)?(?:fix|patch|branch)\b(?!\s+(?:idea|suggestion|proposal|in\s+mind))|(?:i\s+have|i'?ve\s+got)\s+a\s+draft\b(?:\s+\w+){0,2}\s+ready\b|i(?:'ve|\s+have)?\s+(?:just\s+)?(?:opened|submitted|created|raised|sent)\s+(?:a\s+(?:pr|pull\s+request|fix)\b|[\w.-]+\/[\w.-]+#\d+|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+))/i;
+const CLAIM = /\b(?:(?:i'?ll|i\s+will|i'?d\s+like\s+to|i\s+would\s+like\s+to|let\s+me)\s+(?:take|work\s+on|pick\s+up|tackle|grab|fix|handle)\s+(?:this|it)\b|(?:i'?m|i\s+am)\s+interested\s+in\s+(?:working\s+on|taking|picking\s+up|fixing)\s+(?:this|it)\b|(?:i'?m|i\s+am|we'?re|we\s+are|our\s+team\s+is)\s+(?:already\s+)?working\s+on\s+(?:this|it|a\s+fix)\b|(?:ready|my)\s+fix\s+branch\b|(?:i'?ll|i\s+will)\s+(?:open|submit|send|raise|make|create|put\s+(?:in|up))\s+a\s+(?:pr|pull\s+request)\b|(?:i'?ve|i\s+have)\s+(?:already\s+)?(?:begun|started)\s+(?:work(?:ing)?\s+)?on\s+(?:this|it|a\s+fix)\b|prepared\s+a\s+(?:(?:small|simple|quick|narrow|minimal|working|tested|local)\s+)?(?:fix|patch|branch)\b|(?:fails?|failed)\s+(?:on|against)\s+(?:master|main|trunk)\s+and\s+pass(?:es|ed)?\s+with\s+(?:the|my|this)\s+(?:change|fix|patch)\b|(?:i'?d\s+be|i'?m|i\s+am)\s+happy\s+to\s+(?:open|submit|send|raise)\s+a\s+(?:pr|pull\s+request)\b|(?:may|can|could)\s+i\s+(?:open|submit|send|raise)\s+a\s+(?:pr|pull\s+request)\b|opening\s+a\s+(?:pr|pull\s+request)\b|(?:(?:i|and)\s+have|i'?ve\s+got)\s+(?:a\s+)?(?:(?:small|simple|quick|working|tested|local)\s+)?(?:fix|patch|branch)\b(?!\s+(?:idea|suggestion|proposal|in\s+mind))|(?:i\s+have|i'?ve\s+got)\s+a\s+draft\b(?:\s+\w+){0,2}\s+ready\b|i(?:'ve|\s+have)?\s+(?:just\s+)?(?:opened|submitted|created|raised|sent)\s+(?:a\s+(?:pr|pull\s+request|fix)\b|[\w.-]+\/[\w.-]+#\d+|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+))/i;
 
 /** Someone asked by name to open the PR (flask #6146, the maintainer: "@hoodmane would you like to open a PR and
  *  pass on our donation link?"): it's theirs to take. "Would anyone like to …" names nobody, so it isn't. */
@@ -172,8 +172,11 @@ const straight = (s: string) => s.replace(/[’‘]/g, "'");
 
 /** A link to a branch on someone's fork of owner/name (starlette #3793: "A ready branch with the fix plus a
  *  regression test: https://github.com/Lushiyao5/starlette/tree/fix/allow-header-order-20261115"): the fix exists. */
-const forkBranch = (owner: string, name: string) =>
-  new RegExp(`github\\.com/(?!${owner.replace(/\./g, "\\.")}/)[\\w.-]+/${name.replace(/\./g, "\\.")}/tree/[^\\s)\\]>]+`, "i");
+// rich #4241: or a compare against one, "github.com/Textualize/rich/compare/main...Shanmukh-l33t:rich:test/nested-live-refresh".
+const forkBranch = (owner: string, name: string) => {
+  const [o, n] = [owner, name].map((s) => s.replace(/\./g, "\\."));
+  return new RegExp(`github\\.com/(?!${o}/)[\\w.-]+/${n}/tree/[^\\s)\\]>]+|github\\.com/${o}/${n}/compare/[^\\s)\\]>]*?\\.\\.\\.[\\w.-]+:[^\\s)\\]>]+`, "i");
+};
 
 function claimIn(i: IssueNode, fork: RegExp): string | null {
   const m = CLAIM.exec(straight(i.body ?? ""));

@@ -76,6 +76,12 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["poetry: not interested", { maintainerSays: ["We are not interested in adding any example of CI config in the docs."] }, "out_of_scope"],
   ["poetry: I'm not interested", { maintainerSays: ["I'm not interested in maintaining this."] }, "out_of_scope"],
   ["poetry: dead draft", { maintainerSays: ["Dead draft"] }, "stale"],
+  // isort.
+  ["isort: not reviewed by humans", { maintainerSays: ["We don't appreciate code that is not reviewed by humans. Thank you for being honest but please don't bother us with it."] }, "ai_generated"],
+  ["isort: no longer reproduces", { reviewSays: ["After https://github.com/PyCQA/isort/pull/2614 this no longer reproduces. The test cases passes on `main`."] }, "duplicate"],
+  ["isort: no longer required", { maintainerSays: ["See linked issue, this is no longer required. Thanks for offering to work on this though :)"] }, "duplicate"],
+  ["isort: too invasive", { reviewSays: ["This fix is too invasive for the bug it is trying to fix."] }, "out_of_scope"],
+  ["a review that it's reviewed by humans says nothing", { reviewSays: ["Code reviewed by humans, thanks."] }, "unexplained"],
   // black: other PRs taken instead, changes not wanted, decided in an issue first.
   ["black: go with another PR", { maintainerSays: ["Turns out this implementation has unintended side effects, so I'll have to go with #5518"] }, "duplicate"],
   ["black: do another PR instead", { maintainerSays: ["Let's do #5542 instead."] }, "duplicate"],

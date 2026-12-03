@@ -95,6 +95,9 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["pip: a PR already opened", { maintainerSays: ["There has already been a PR opened for this: https://github.com/pypa/pip/pull/14233."] }, "duplicate"],
   ["pip: a fix already opened", { maintainerSays: ["Thanks for the contribution, but I think @notatallshaw has already opened a fix for this."] }, "duplicate"],
   ["pip: not looking for PRs", { maintainerSays: ["We are not currently looking for PRs on this issue. The way forward is almost certainly to follow PEP 766."] }, "out_of_scope"],
+  // fastify: the issue was resolved by another PR.
+  ["fastify: resolved with PR #N", { maintainerSays: ["The issue #6818 has been resolved with PR #7143. Thanks for the contribution!"] }, "duplicate"],
+  ["fastify: resolved in this PR: link", { maintainerSays: ["This issue https://github.com/fastify/fastify/issues/6974 is resolved in this PR: https://github.com/fastify/fastify/pull/6975  Thanks for the contribution!"] }, "duplicate"],
   // isort.
   ["isort: not reviewed by humans", { maintainerSays: ["We don't appreciate code that is not reviewed by humans. Thank you for being honest but please don't bother us with it."] }, "ai_generated"],
   ["isort: no longer reproduces", { reviewSays: ["After https://github.com/PyCQA/isort/pull/2614 this no longer reproduces. The test cases passes on `main`."] }, "duplicate"],
@@ -199,6 +202,16 @@ const ASKS: Array<[string, RegExp, boolean]> = [
 for (const [text, re, expected] of ASKS) {
   test(`askedFor: ${JSON.stringify(text)} → ${expected}`, () => assert.equal(askedFor(text, re), expected));
 }
+
+test("askedFor: the project's own name isn't the tool it asks for (eslint, black)", () => {
+  const style = /\b(lint(ing)?|black|eslint)\b/i;
+  const text = "I believe the details that no longer apply to ESLint v10 were kept on purpose, so I'm not sure if we should make any changes yet.";
+  assert.equal(askedFor(text, style), true, "another repo: ESLint is the tool");
+  assert.equal(askedFor(text, style, "eslint"), false);
+  assert.equal(quoteFor(text, style, "eslint"), null);
+  assert.equal(askedFor("Please fix the lint errors in ESLint's own config.", style, "eslint"), true, "another keyword in the sentence still counts");
+  assert.equal(askedFor("Please run black on the changed files.", style, "black"), false);
+});
 
 const CHANGELOG_RE = /\b(changelog|whats ?new|release notes?|news (entry|fragment)|towncrier|changeset)\b/i;
 const QUOTES: Array<[string, string | null]> = [

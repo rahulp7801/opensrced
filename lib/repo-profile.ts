@@ -262,7 +262,7 @@ const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
   // pyjanitor #1743: "i'm already working on this".
   ["in_progress", /\b(already (been )?working on (this|it|that)|already (being worked on|in progress)|(i|we) (already )?have (a|an open) (pr|fix|branch) for (this|it))\b/i],
   // ripgrep: "I'm going to take https://github.com/BurntSushi/ripgrep/pull/3491 instead".
-  ["duplicate", /\b(duplicate|dupe of|already (been )?(fixed|addressed|done|implemented)|superseded by|in favou?r of #?\d+|closing in favou?r|(take|taking|merge|merging|go with|going with|went with|do|use|using) (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+) instead|(go|going|went) with (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+)|(fixed|addressed|resolved) (by|in) (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+)|no longer (reproduces|reproducible|required|needed|necessary)|already (been |opened |open |an? |has |have ){0,3}(pr|pull request|fix)( (opened|open))? for)\b/i],
+  ["duplicate", /\b(duplicate|dupe of|already (been )?(fixed|addressed|done|implemented)|superseded by|in favou?r of #?\d+|closing in favou?r|(take|taking|merge|merging|go with|going with|went with|do|use|using) (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+) instead|(go|going|went) with (#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+)|(fixed|addressed|resolved) (by|in|with|via) ((this|the|another|a) )?((pr|pull request):? )?(#\d+|https?:\/\/github\.com\/\S+?\/pull\/\d+)|no longer (reproduces|reproducible|required|needed|necessary)|already (been |opened |open |an? |has |have ){0,3}(pr|pull request|fix)( (opened|open))? for)\b/i],
   // sqlalchemy's PR gate: "This project accepts pull requests only for issues that a maintainer has already marked
   // with the **open for pull requests** label. That way we can settle on an approach before anyone spends time writing code."
   // FastAPI: "We ask people to only open PRs when it's explicitly requested by maintainers."
@@ -309,10 +309,12 @@ const REQUEST_REACH = 60;
 const NEGATED = /\b((don['’]?t|do not)(?!\s+forget)|doesn['’]?t|does not|no need to|not (usually|necessary|needed|required)|skip|rather not|without)\b/i;
 const SENTENCE_END = /[.!?](?:\s|$)|\n/;
 
-/** True when `re` matches somewhere in `text` that is framed as a request. Exported for tests. */
-export function askedFor(text: string, re: RegExp): boolean {
+/** True when `re` matches somewhere in `text` that is framed as a request. A match that is only `own`, the
+ *  project's name, doesn't count (eslint's maintainers name ESLint, not linting). Exported for tests. */
+export function askedFor(text: string, re: RegExp, own?: string): boolean {
   for (const m of text.matchAll(new RegExp(re.source, "gi"))) {
     const start = m.index ?? 0;
+    if (own && m[0].toLowerCase() === own.toLowerCase()) continue;
     // Inside a link isn't a request for it (eslint: "sign the CLA [above](https://github.com/eslint/...)";
     // node: "Could you check https://github.blog/changelog/...").
     if (/(https?:\/\/|www\.)\S*$/i.test(text.slice(Math.max(0, start - 200), start))) continue;
@@ -326,8 +328,8 @@ export function askedFor(text: string, re: RegExp): boolean {
 
 /** The maintainer's own sentence that asks for it, verbatim (code blocks and
  *  quoted replies left out), or null when no readable sentence asks. Exported for tests. */
-export function quoteFor(text: string, re: RegExp): string | null {
-  return sentencesOf(text).find((s) => askedFor(s, re)) ?? null;
+export function quoteFor(text: string, re: RegExp, own?: string): string | null {
+  return sentencesOf(text).find((s) => askedFor(s, re, own)) ?? null;
 }
 
 /** Readable sentences of a comment: code blocks and quoted replies left out, 20–220 characters. */
@@ -539,14 +541,15 @@ export function summarizeProfile(repo: string, read: ProfilePr[], now = new Date
   }
 
   const reviewed = human.filter((pr) => maintainerText(pr, team).length > 0);
+  const own = repo.split("/")[1];
   const asks = REVIEW_ASKS.map((ask) => {
     const re = REVIEW_PATTERNS.find(([a]) => a === ask)![1];
     // The maintainers' own words: one sentence per PR, outside contributors' PRs first.
     const quotes = [...reviewed].sort((a, b) => Number(outside.includes(b)) - Number(outside.includes(a))).flatMap((pr) => {
-      const said = maintainerText(pr, team).map((t) => quoteFor(t, re)).find((q) => q !== null);
+      const said = maintainerText(pr, team).map((t) => quoteFor(t, re, own)).find((q) => q !== null);
       return said ? [{ text: said, url: pr.url }] : [];
     }).slice(0, 2);
-    return { ask, ...tally(reviewed, (pr) => maintainerText(pr, team).some((t) => askedFor(t, re))), quotes };
+    return { ask, ...tally(reviewed, (pr) => maintainerText(pr, team).some((t) => askedFor(t, re, own))), quotes };
   }).filter((a) => a.count > 0).sort((a, b) => b.count - a.count);
   // What maintainers asked outside contributors for, on any topic: one
   // sentence per PR, verbatim, newest PRs first, no repeats.

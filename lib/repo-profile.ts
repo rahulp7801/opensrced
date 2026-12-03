@@ -814,7 +814,10 @@ export function profileFindings(p: RepoProfile): Finding[] {
     out.push({ section: "start", text: `${lead}: ${silent.count} of ${silent.of} opened ${when} got no comment or review from a maintainer, and ${merged} ${merged === 1 ? "was" : "were"} merged. Before starting, ask on the issue whether a fix would be reviewed.`, examples: silent.examples });
   }
   const ai = p.aiPolicy;
-  const quote = (x: RepoAiPolicy) => x.source ? ` (${x.source}${x.evidence ? `: "${clipAtWord(x.evidence, QUOTE_MAX)}"` : ""})` : "";
+  // A long policy sentence keeps its start and its end: the rule is often its last clause (matplotlib: "Good first
+  // issues are intended to onboard newcomers …; therefore, pull requests that are AI generated will be closed").
+  const clip = (t: string) => t.length <= QUOTE_MAX ? t : `${clipAtWord(t, QUOTE_MAX * 0.45)} ${t.slice(-QUOTE_MAX * 0.55).replace(/^\S*\s+/, "")}`;
+  const quote = (x: RepoAiPolicy) => x.source ? ` (${x.source}${x.evidence ? `: "${clip(x.evidence)}"` : ""})` : "";
   if (ai === null) out.push({ section: "start", text: "The project's AI policy could not be read: check its contributing guide before using AI.", examples: [] });
   else if (ai?.stance === "banned") out.push({ section: "start", text: `This project does not accept AI-generated contributions${quote(ai)}.`, examples: [] });
   else if (ai?.stance === "disclosure-required") out.push({ section: "start", text: `The project asks contributors to disclose AI assistance${quote(ai)}.`, examples: [] });

@@ -926,6 +926,11 @@ test("the project's AI policy leads the profile, quoted; an unreadable one is sa
   assert.equal(first.section, "start");
   assert.ok(first.text.startsWith('This project does not accept AI-generated contributions (CONTRIBUTING.md: "No LLMs'), first.text);
 
+  // A long sentence keeps its last clause, where the rule usually is (matplotlib).
+  const gfi = "Good first issues are intended to onboard newcomers with a genuine interest in improving the library, in the hope that they stay and keep contributing over many years; therefore, pull requests that are AI generated will be closed.";
+  const scoped = profileFindings({ ...banned, aiPolicy: { stance: "allowed", source: "CONTRIBUTING.md", evidence: gfi } })[0].text;
+  assert.match(scoped, /^AI-assisted contributions are accepted \(CONTRIBUTING\.md: "Good first issues are intended\b.*… .*pull requests that are AI generated will be closed\."\)\.$/);
+
   const silent = await fetchRepoProfile(client([[pr()], [], []]).client, "acme/app");
   assert.equal(profileFindings(silent)[0].text, "No AI policy in its contributing guide or PR template: disclose AI assistance anyway.");
 

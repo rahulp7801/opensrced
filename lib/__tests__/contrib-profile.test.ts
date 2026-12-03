@@ -123,6 +123,11 @@ test("classifyAiPolicy: hard-wrapped policies are read a sentence at a time (Nod
   assert.notEqual(classifyAiPolicy("Automated AI code review is not permitted per the project's contribution guidelines.").stance, "ban", "conda: about AI reviewers");
   // clap: a ban scoped to the areas listed after it; the policy as a whole asks for disclosure.
   assert.equal(classifyAiPolicy("Some areas require specific expertise or care when touching.\nAI generated code, even with human review, is prohibited for:\n- generated shell scripts for completions\n\nThe involvement of AI assistance must be disclosed in PRs.").stance, "disclose");
+  // matplotlib: a ban on AI-generated PRs for good first issues; the policy as a whole accepts AI use.
+  const mpl = classifyAiPolicy("Good first issues are intended to onboard\nnewcomers with a genuine interest in improving Matplotlib; therefore, pull requests that are\n:ref:`AI generated <generative_ai>` will be closed.");
+  assert.equal(mpl.stance, "welcome");
+  assert.match(mpl.excerpt ?? "", /^Good first issues are intended/);
+  assert.equal(classifyAiPolicy("Pull requests that are AI generated will be closed.").stance, "ban", "unscoped, still a ban");
   // starship: closing PRs whose answers are unedited LLM copy-paste is a condition.
   assert.notEqual(classifyAiPolicy("- If your response to a maintainer's question is an unedited copy-paste from an LLM, or if you cannot explain the mechanics of your PR, the PR will be closed.").stance, "ban");
   // Curly apostrophes, as phones and some editors type them.

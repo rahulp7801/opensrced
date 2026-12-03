@@ -199,6 +199,9 @@ export function classifyAiPolicy(raw: string): { stance: AiStance; excerpt: stri
       // A ban scoped to the list that follows (clap: "AI generated code, even with human review, is prohibited for:\n
       // - generated shell scripts for completions") covers those areas, not contributions as such.
       if (/\bfor:\s*$/.test(sentence)) { unsupervised ??= sentence; return false; }
+      // So is one about good first issues (matplotlib: "Good first issues are intended to onboard newcomers …;
+      // therefore, pull requests that are AI generated will be closed"); its general policy accepts AI use.
+      if (/\bgood[- ]first[- ]issues?\b/i.test(sentence)) { unsupervised ??= sentence; return false; }
       if (UNSUPERVISED.test(sentence)) unsupervised ??= sentence;
       // A rule that holds whether or not AI was used isn't about AI (sqlalchemy: "users who post content that
       // appears to be trolling ..., whether or not this content is machine generated, will be banned").

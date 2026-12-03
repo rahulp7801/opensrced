@@ -136,7 +136,7 @@ export type ProfilePr = {
 };
 
 export const CLOSE_REASONS = [
-  "not_assigned", "duplicate", "in_progress", "discuss_first", "out_of_scope", "deprecated", "elsewhere", "stale", "ai_generated", "against_guidelines",
+  "not_assigned", "duplicate", "in_progress", "discuss_first", "out_of_scope", "deprecated", "elsewhere", "stale", "ai_generated", "too_many_prs", "against_guidelines",
   "failing_checks", "author_withdrew_after_feedback", "author_withdrew", "closed_silently", "unexplained",
 ] as const;
 export type CloseReason = (typeof CLOSE_REASONS)[number];
@@ -259,6 +259,8 @@ const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
   // textual #6637: "Your PR has been closed due to a AI policy violation."
   // pip: "contravenes our [AI policy]", "not compliant with our AI policy", "a LLM coded PR", "heavily LLM assisted".
   ["ai_generated", /\b((ai|llm)[- ](generated|coded|written|authored|identified)|generated (by|with|using) (an? )?(ai|llms?|chatgpt|copilot|claude)|heavily (ai|llm)[- ]assisted|autonomous (ai|llm)|unattended (ai|llm|agents?)|(ai|llm) (misconduct|abuse|farming|spam)|(doubt|not sure)( if| whether| that)?( any| actual| a)? human( review| (ever )?(looked at|read|reviewed))|chatgpt|ai slop|slop|ai[- ]polic(y|ies) violation|(violat(es|ed|ing|ion of)|contraven(e|es|ed|ing)|not (in )?complian(t|ce) with|(doesn'?t|does not|don'?t|do not|didn'?t|did not) (think (this|it|that) )?compl(y|ies) with) (the |our |this project'?s )?\[?ai[- ]polic(y|ies)|(see|read|follow|review|check|consult|refer to) (our|the|this project'?s) \[?ai[- ]polic(y|ies)|warned (\w+ ){0,4}about (our|the) ai[- ]polic(y|ies)|ai_policy\.(md|txt)|contributing\/(llm[-_]?ai|ai[-_]?llm|ai|llm)(?![\w-])|(code|prs?|pull requests?|changes?) (that (is|are|was|were) |)not (been )?(written|reviewed|checked|read) by (a )?humans?)\b/i],
+  // black #5361: "You opened >10 PRs at once … I am going to close all the PRs you opened today … limit yourself to … 1-2".
+  ["too_many_prs", /\b(opened (>\s?|more than |over )?\d+\+? (prs|pull requests) (at once|in (under )?an? (hour|day)|today)|close all (of )?the (prs|pull requests) you opened|limit yourself to (a small number|\d))/i],
   // pyjanitor #1743: "i'm already working on this".
   ["in_progress", /\b(already (been )?working on (this|it|that)|already (being worked on|in progress)|(i|we) (already )?have (a|an open) (pr|fix|branch) for (this|it))\b/i],
   // ripgrep: "I'm going to take https://github.com/BurntSushi/ripgrep/pull/3491 instead".
@@ -467,6 +469,13 @@ function unanswered(pr: ProfilePr, team: Set<string>): boolean {
   return true;
 }
 
+/** The PR a maintainer's last comment only links to (its URL, lowercased, without the #comment anchor), or null. */
+const POINTER = /^\s*<?(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+)(?:[#/?]\S*)?>?\s*$/i;
+function pointedAt(pr: ProfilePr, team: Set<string>): string | null {
+  const last = (pr.comments?.nodes ?? []).filter(byTeam(team, pr)).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).at(-1);
+  return POINTER.exec(ownWords(last?.body ?? ""))?.[1].toLowerCase() ?? null;
+}
+
 /** `re` matches somewhere `text` doesn't negate just before it ("This isn't a duplicate of #12, but…",
  *  "no need to open an issue first"). ponytail: a few words back, not a parse of the sentence. */
 function saidPlainly(text: string, re: RegExp): boolean {
@@ -541,8 +550,12 @@ export function summarizeProfile(repo: string, read: ProfilePr[], now = new Date
   const closed = outside.filter((pr) => pr.state === "CLOSED");
 
   const reasons = new Map<CloseReason, ProfilePr[]>();
+  const byUrl = new Map(prs.map((pr) => [pr.url.toLowerCase(), pr]));
   for (const pr of closed) {
-    const reason = closeReason(pr, team);
+    let reason = closeReason(pr, team);
+    // black #5362-#5368: the close note only links the comment on #5361 that says why; read that PR's reason, one hop.
+    const target = reason === "unexplained" ? byUrl.get(pointedAt(pr, team) ?? "") : undefined;
+    if (target && target !== pr && !UNSTATED.has(closeReason(target, team))) reason = closeReason(target, team);
     reasons.set(reason, [...(reasons.get(reason) ?? []), pr]);
   }
 
@@ -658,6 +671,7 @@ export const CLOSE_REASON_TEXT: Record<CloseReason, string> = {
   elsewhere: "maintainers asked for the change in another project",
   stale: "went stale",
   ai_generated: "called out as AI-generated",
+  too_many_prs: "closed for opening many PRs at once",
   against_guidelines: "closed for not following the contribution guidelines",
   failing_checks: "tests or CI failing",
   author_withdrew_after_feedback: "closed by its own author after a maintainer's comment or review",

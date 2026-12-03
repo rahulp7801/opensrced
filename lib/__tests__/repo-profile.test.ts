@@ -102,6 +102,9 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["axum: a bare number", { maintainerSays: ["#3961 "] }, "duplicate"],
   ["see #N", { maintainerSays: ["See #3961."] }, "duplicate"],
   ["a number among other words", { maintainerSays: ["This touches the same code as #3961, thanks."] }, "unexplained"],
+  // black: many PRs at once.
+  ["black: >10 PRs at once", { maintainerSays: ["You opened >10 PRs at once with insufficient descriptions.\n\nI am going to close all the PRs you opened today. If you wish to contribute, please limit yourself to a small number (probably 1-2) of concurrently open PRs."] }, "too_many_prs"],
+  ["opened 16 PRs in under an hour", { maintainerSays: ["This account opened 16 PRs in under an hour across unrelated projects."] }, "too_many_prs"],
   // fd: handled elsewhere or another way, much like another PR; not needed, not the approach.
   ["fd: handled by #N", { maintainerSays: ["I think this was handled by #2191 "] }, "duplicate"],
   ["fd: addressed a different way", { maintainerSays: ["This was addressed a different way"] }, "duplicate"],
@@ -505,6 +508,16 @@ test("sqlalchemy: a Gerrit merge note counts as merged; its PR gate's close is d
   assert.deepEqual([p.outside.merged.count, p.outside.closed], [4, 4], "a review only created in Gerrit isn't a merge");
   assert.equal(p.reviewedAt, "gerrit.sqlalchemy.org");
   assert.equal(p.closeReasons.find((r) => r.reason === "discuss_first")?.count, 3);
+});
+
+test("black: a close note that only links another read PR's comment gives that PR's reason; an unread or unexplained one doesn't", () => {
+  const first = closedPr({ maintainerSays: ["Please discuss on the related issues and come to a consensus with maintainers before opening a PR."] });
+  const linking = () => closedPr({ maintainerSays: [`${first.url}#issuecomment-5466894841`] });
+  const unread = closedPr({ maintainerSays: ["https://github.com/acme/app/pull/99999#issuecomment-1"] });
+  const quiet = closedPr({ maintainerSays: ["Thanks."] });
+  const toQuiet = closedPr({ maintainerSays: [quiet.url] });
+  const p = summarizeProfile("acme/app", [first, linking(), linking(), unread, quiet, toQuiet]);
+  assert.deepEqual(p.closeReasons.map((r) => [r.reason, r.count]), [["discuss_first", 3], ["unexplained", 3]]);
 });
 
 test("response time: two values (nbQA: 7 minutes and 84 days) are not a median; enough values give the spread", () => {

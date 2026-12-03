@@ -102,6 +102,10 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["axum: a bare number", { maintainerSays: ["#3961 "] }, "duplicate"],
   ["see #N", { maintainerSays: ["See #3961."] }, "duplicate"],
   ["a number among other words", { maintainerSays: ["This touches the same code as #3961, thanks."] }, "unexplained"],
+  // cli/cli: its bot says why before a maintainer closes it; a bot routing it to review gives no reason.
+  ["cli: no help-wanted issue", { comments: { nodes: [say("Thanks for your pull request! Unfortunately, it doesn't meet the requirements for review:\n\n - None of the referenced issues have the `help wanted` label\n\n**Please update your PR to address the above.** This PR will be automatically closed in **4 days** if these requirements are not met.", BOT)] } }, "discuss_first"],
+  ["cli: large change without an issue", { comments: { nodes: [say("Thanks for your pull request! This is a large change (1301 lines across 19 files) that doesn't reference a `help wanted` issue. Large feature PRs require prior discussion in an issue before implementation.", BOT)] } }, "discuss_first"],
+  ["cli: routed to review, then closed", { comments: { nodes: [say("Thanks for your pull request! While it doesn't meet all of our standard requirements, it appears to be a small, focused contribution and has been routed to the team for review.", BOT)] } }, "closed_silently"],
   // pytest: its maintainers' notes, some written with Claude Code and saying so; the credit line is no reason.
   ["pytest: unattended AI", { maintainerSays: ["🤖 Written by Claude Opus 5.5 via Claude Code for the PR author; I prompted it, it did the work, I read it.\n\nClosing as unattended AI output under our AI contributions policy."] }, "ai_generated"],
   ["pytest: unattended agent", { maintainerSays: ["unattended agent"] }, "ai_generated"],

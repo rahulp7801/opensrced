@@ -6,8 +6,13 @@ import { gh } from "../gh";
 import { InvalidRepoNameError } from "../ai-policy";
 import {
   changelogLocation, clearMaintainerPrefsCache, fetchMaintainerPrefs, isBotAuthor, maintainerPrefs, MaintainerPrefsFetchError, prefsLines,
-  PREFS_SAMPLE, PREFS_TTL_MS, summarizePrefs, titleConvention, type MergedPrNode,
+  PREFS_SAMPLE, PREFS_TTL_MS, summarizePrefs, TEST_PATH, titleConvention, type MergedPrNode,
 } from "../maintainer-prefs";
+
+test("TEST_PATH: test files and folders, not code that only mentions tests", () => {
+  for (const p of ["tests/test_a.py", "src/__tests__/a.ts", "a_test.go", "pkg/a.spec.ts", "test-data/unit/check-classes.test", "mypyc/test-data/run-floats.test", "testing/conftest.py"]) assert.ok(TEST_PATH.test(p), p);
+  for (const p of ["src/a.py", "mypy/checkexpr.py", "src/testdata_loader.py", "docs/testing.md", "latest/a.py"]) assert.ok(!TEST_PATH.test(p), p);
+});
 
 const T0 = "2026-10-01T00:00:00Z";
 const hoursAfter = (h: number) => new Date(Date.parse(T0) + h * 3_600_000).toISOString();

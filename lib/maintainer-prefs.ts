@@ -66,7 +66,8 @@ const BOT_LOGINS = /(\[bot\]|[-_]bot)$|^(dependabot|renovate|pre-commit-ci|githu
 /** A bot account, or a deleted one (author null). */
 export const isBotAuthor = (a: Author) => !a || a.__typename === "Bot" || BOT_LOGINS.test(a.login);
 
-export const TEST_PATH = /(^|\/)(tests?|__tests__|spec|specs|testing)\/|(^|\/)test_[^/]+$|[._-](test|spec)\.[a-z]+$|_test\.go$/i;
+// mypy: its test cases are data files under test-data/ ("test-data/unit/check-classes.test").
+export const TEST_PATH = /(^|\/)(tests?|__tests__|spec|specs|testing|test-data)\/|(^|\/)test_[^/]+$|[._-](test|spec)\.[a-z]+$|_test\.go$/i;
 /** Rust keeps unit tests in the file they test (#[cfg(test)] mod tests): its path can't say whether a change has tests. */
 export const INLINE_TEST_FILE = /\.rs$/i;
 /** Most of these PRs (their paths) change Rust files, so a share that touch TEST_PATH is only a lower bound: uutils's

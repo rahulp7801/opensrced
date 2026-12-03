@@ -256,7 +256,7 @@ const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
   // pydantic's bot: "You do not have permission to open a PR without being assigned to the issue".
   ["not_assigned", /(without being assigned|not assigned to (the|this) issue|must be assigned|bypass(ing)? (the )?issue assignment|assign(ed)? (yourself|to the issue) (first|before)|claim the issue first)/i],
   // textual #6637: "Your PR has been closed due to a AI policy violation."
-  ["ai_generated", /\b(ai[- ]generated|llm[- ]generated|generated (by|with) (an? )?(ai|llm|chatgpt|copilot|claude)|chatgpt|ai slop|slop|ai[- ]polic(y|ies) violation|violat(es|ed|ing|ion of) (the |our |this project'?s )?ai[- ]polic(y|ies)|(see|read|follow|review|check|consult|refer to) (our|the|this project'?s) \[?ai[- ]polic(y|ies)|warned (\w+ ){0,4}about (our|the) ai[- ]polic(y|ies)|ai_policy\.md)\b/i],
+  ["ai_generated", /\b(ai[- ]generated|llm[- ]generated|generated (by|with) (an? )?(ai|llm|chatgpt|copilot|claude)|chatgpt|ai slop|slop|ai[- ]polic(y|ies) violation|violat(es|ed|ing|ion of) (the |our |this project'?s )?ai[- ]polic(y|ies)|(see|read|follow|review|check|consult|refer to) (our|the|this project'?s) \[?ai[- ]polic(y|ies)|warned (\w+ ){0,4}about (our|the) ai[- ]polic(y|ies)|ai_policy\.(md|txt))\b/i],
   // pyjanitor #1743: "i'm already working on this".
   ["in_progress", /\b(already (been )?working on (this|it|that)|already (being worked on|in progress)|(i|we) (already )?have (a|an open) (pr|fix|branch) for (this|it))\b/i],
   // ripgrep: "I'm going to take https://github.com/BurntSushi/ripgrep/pull/3491 instead".
@@ -273,7 +273,7 @@ const CLOSE_PATTERNS: Array<[PatternReason, RegExp]> = [
   ["deprecated", /\b((earmarked|slated|planned|scheduled|marked|up) for (deprecation|removal)|(is|are) (being )?deprecated|(will|going to) be (deprecated|removed)|on (its|their) way out)\b/i],
   // ripgrep: "not eager to maintain", "this approach is just too complicated", "not really a fan of adding …",
   // "too much of a pain for me to deal with".
-  ["out_of_scope", /\b(out of scope|won'?t fix|wontfix|not planned|not something we|(i|we) (don'?t|do not) (want|plan|intend)|(i|we)('d| would) rather not|not (a )?good fit|no plans to|decline|not (really )?a fan of|not eager to maintain|(don'?t|do not) want to maintain|too (complicated|complex)|too much (of a )?(pain|maintenance))\b/i],
+  ["out_of_scope", /\b(out of scope|won'?t fix|wontfix|not planned|not something we|(i|we) (don'?t|do not) (want|plan|intend)|(i|we)('d| would) rather not|not (a )?good fit|no plans to|decline|not (really )?a fan of|not eager to maintain|(don'?t|do not) want to maintain|too (complicated|complex)|too much (of a )?(pain|maintenance)|no,? thank(s| you)|(changes?|this|it) (is|are) pointless)\b/i],
   ["stale", /\b(stale|inactiv(e|ity)|no (recent )?(activity|response)|abandoned|closing (this )?(due to|because of) (lack|inactivity))\b/i],
   ["failing_checks", /\b(tests? (are )?fail(ing|s)?|ci (is )?(failing|red|broken)|does(n'?t| not) pass|checks? fail)\b/i],
 ];

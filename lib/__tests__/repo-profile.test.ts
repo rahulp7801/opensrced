@@ -67,6 +67,11 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["typer: discussed but not approved", { reviewSays: ["Closing as violating the contribution guidelines - this has been discussed but not approved for a PR."] }, "discuss_first"],
   ["typer: open a discussion thread", { reviewSays: ["Closing this as it's violating the contribution guidelines and is not passing CI. Please, read the contribution guidelines first and open a discussion thread 🙏"] }, "discuss_first"],
   ["a review that only approves explains nothing", { reviewSays: ["LGTM"] }, "unexplained"],
+  // rich: a flat no, and the policy file by another extension.
+  ["rich: no thank you", { maintainerSays: ["No thank you. Please don't contribute any more examples."] }, "out_of_scope"],
+  ["rich: pointless", { maintainerSays: ["It is test code. These changes are pointless."] }, "out_of_scope"],
+  ["rich: ignored AI_POLICY.txt", { maintainerSays: ["@x You have ignored AI_POLICY.txt"] }, "ai_generated"],
+  ["rich: open a discussion", { maintainerSays: ["Please open a discussion for this."] }, "discuss_first"],
   // black: other PRs taken instead, changes not wanted, decided in an issue first.
   ["black: go with another PR", { maintainerSays: ["Turns out this implementation has unintended side effects, so I'll have to go with #5518"] }, "duplicate"],
   ["black: do another PR instead", { maintainerSays: ["Let's do #5542 instead."] }, "duplicate"],

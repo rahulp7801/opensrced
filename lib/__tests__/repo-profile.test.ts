@@ -102,6 +102,10 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["axum: a bare number", { maintainerSays: ["#3961 "] }, "duplicate"],
   ["see #N", { maintainerSays: ["See #3961."] }, "duplicate"],
   ["a number among other words", { maintainerSays: ["This touches the same code as #3961, thanks."] }, "unexplained"],
+  // fastapi: not needed, deliberately excluded, done by automation.
+  ["fastapi: not needed", { maintainerSays: ["Thanks, but `uv sync` adds a gitignore file inside the `.venv` folder. So this is not needed"] }, "out_of_scope"],
+  ["fastapi: intentionally excluded", { maintainerSays: ["Thanks, but we are using automated workflow for translations, and these pages are intentionally excluded from the list of pages to translate"] }, "out_of_scope"],
+  ["fastapi: an automated workflow", { maintainerSays: ["Thanks, but we have automated CI workflow to update translations. See https://github.com/fastapi/fastapi/blob/master/.github/workflows/translate.yml"] }, "out_of_scope"],
   // django-rest-framework, in a review.
   ["drf: a useless PR", { reviewSays: ["this is a useless pr. with merged conflicts. please do not open such pr"] }, "out_of_scope"],
   // requests: a kind of PR the project doesn't take.

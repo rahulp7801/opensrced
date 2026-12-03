@@ -61,6 +61,12 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["AI-generated", { maintainerSays: ["This looks AI-generated; we don't accept these."] }, "ai_generated"],
   ["textual: an AI policy violation", { maintainerSays: ["Your PR has been closed due to a AI policy violation.\n\nPlease read the following before submitting further PRs.\n\nhttps://github.com/Textualize/textual/blob/main/AI_POLICY.md"] }, "ai_generated"],
   ["violates the AI policy", { maintainerSays: ["Closing: this violates our AI policy."] }, "ai_generated"],
+  // typer: the maintainer closes with a review, not a comment.
+  ["typer: guidelines, in a review", { reviewSays: ["Closing, violates the [guidelines](https://tiangolo.com/open-source/contributing/) on user contributions."] }, "against_guidelines"],
+  ["typer: cf guidelines", { reviewSays: ["Closing, cf contribution guidelines."] }, "against_guidelines"],
+  ["typer: discussed but not approved", { reviewSays: ["Closing as violating the contribution guidelines - this has been discussed but not approved for a PR."] }, "discuss_first"],
+  ["typer: open a discussion thread", { reviewSays: ["Closing this as it's violating the contribution guidelines and is not passing CI. Please, read the contribution guidelines first and open a discussion thread 🙏"] }, "discuss_first"],
+  ["a review that only approves explains nothing", { reviewSays: ["LGTM"] }, "unexplained"],
   // black: other PRs taken instead, changes not wanted, decided in an issue first.
   ["black: go with another PR", { maintainerSays: ["Turns out this implementation has unintended side effects, so I'll have to go with #5518"] }, "duplicate"],
   ["black: do another PR instead", { maintainerSays: ["Let's do #5542 instead."] }, "duplicate"],
@@ -218,6 +224,7 @@ const REQUESTS: Array<[string, string | null]> = [
   ["(And, thank you @akx!... if you're interested in the `hip` redesign, please feel free to get involved)", null],
   ["Please feel free to ping me, and could you add a changelog entry?", "Please feel free to ping me, and could you add a changelog entry?"],
   ["Here's how we could do that. Would you like to give it a go?", null],
+  ["Please understand that this is not the only PR we need to review.", null],
   ["Would you like to add a test for it?", "Would you like to add a test for it?"],
 ];
 for (const [text, expected] of REQUESTS) {

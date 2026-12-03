@@ -72,6 +72,10 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["rich: pointless", { maintainerSays: ["It is test code. These changes are pointless."] }, "out_of_scope"],
   ["rich: ignored AI_POLICY.txt", { maintainerSays: ["@x You have ignored AI_POLICY.txt"] }, "ai_generated"],
   ["rich: open a discussion", { maintainerSays: ["Please open a discussion for this."] }, "discuss_first"],
+  // poetry.
+  ["poetry: not interested", { maintainerSays: ["We are not interested in adding any example of CI config in the docs."] }, "out_of_scope"],
+  ["poetry: I'm not interested", { maintainerSays: ["I'm not interested in maintaining this."] }, "out_of_scope"],
+  ["poetry: dead draft", { maintainerSays: ["Dead draft"] }, "stale"],
   // black: other PRs taken instead, changes not wanted, decided in an issue first.
   ["black: go with another PR", { maintainerSays: ["Turns out this implementation has unintended side effects, so I'll have to go with #5518"] }, "duplicate"],
   ["black: do another PR instead", { maintainerSays: ["Let's do #5542 instead."] }, "duplicate"],

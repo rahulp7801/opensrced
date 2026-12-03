@@ -102,6 +102,12 @@ const REASONS: Array<[string, ProfilePr | Opts, CloseReason]> = [
   ["axum: a bare number", { maintainerSays: ["#3961 "] }, "duplicate"],
   ["see #N", { maintainerSays: ["See #3961."] }, "duplicate"],
   ["a number among other words", { maintainerSays: ["This touches the same code as #3961, thanks."] }, "unexplained"],
+  // fd: handled elsewhere or another way, much like another PR; not needed, not the approach.
+  ["fd: handled by #N", { maintainerSays: ["I think this was handled by #2191 "] }, "duplicate"],
+  ["fd: addressed a different way", { maintainerSays: ["This was addressed a different way"] }, "duplicate"],
+  ["fd: similar to #N", { maintainerSays: ["This looks pretty similar to #2012  but for some reason has two different placeholders that are basically identical."] }, "duplicate"],
+  ["fd: not really necessary", { maintainerSays: ["I don't think this is really necessary given that `--hyper` is an undocumented alias."] }, "out_of_scope"],
+  ["fd: not a good approach", { maintainerSays: ["I don't think this is a good approach to fixing this. See my comments in the issue."] }, "out_of_scope"],
   // cli/cli: its bot says why before a maintainer closes it; a bot routing it to review gives no reason.
   ["cli: no help-wanted issue", { comments: { nodes: [say("Thanks for your pull request! Unfortunately, it doesn't meet the requirements for review:\n\n - None of the referenced issues have the `help wanted` label\n\n**Please update your PR to address the above.** This PR will be automatically closed in **4 days** if these requirements are not met.", BOT)] } }, "discuss_first"],
   ["cli: large change without an issue", { comments: { nodes: [say("Thanks for your pull request! This is a large change (1301 lines across 19 files) that doesn't reference a `help wanted` issue. Large feature PRs require prior discussion in an issue before implementation.", BOT)] } }, "discuss_first"],

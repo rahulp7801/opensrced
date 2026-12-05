@@ -56,6 +56,7 @@
       "postcss": "8.5.28"
     },
     "zod": "^4.6.6",
+    "dompurify": "3.5.1",
     "monaco-pyright-lsp": {
       "monaco-editor": "npm:@codingame/monaco-vscode-editor-api@38.1.3"
     }

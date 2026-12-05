@@ -11,8 +11,9 @@
 import { execFile, execFileSync } from "node:child_process";
 import { childEnv } from "./child-env";
 import { existsSync } from "node:fs";
+import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
@@ -73,6 +74,27 @@ function resolveGitleaksBin(): string | null {
   }
 
   return null;
+}
+
+/** A fresh `dir` holding only what a publish adds: the patch (added, deleted
+ *  and context lines) and the final content of the files it touches. Not the
+ *  rest of the checkout: a key fixture upstream already ships
+ *  (tests/certs/server.key) is not this change's secret, and blocking on it
+ *  failed every publish to that repository. Nothing from the target repo sits
+ *  at the scan root, so its .gitleaksignore or .gitleaks.toml can't weaken the
+ *  gate. `files` must be contained paths (applyDiff's result). */
+export async function changeForScan(dir: string, patch: string, repoDir: string, files: string[]): Promise<string> {
+  await rm(dir, { recursive: true, force: true });
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, "change.patch"), patch, { mode: 0o600 });
+  for (const file of files) {
+    const source = join(repoDir, file);
+    if (!existsSync(source)) continue; // deleted by the patch
+    const target = join(dir, "files", file);
+    await mkdir(dirname(target), { recursive: true });
+    await copyFile(source, target);
+  }
+  return dir;
 }
 
 export async function scanSecrets(

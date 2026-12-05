@@ -248,6 +248,36 @@ test("reveal: only after s8 or an explicit give-up, only once the fix is ready, 
   assert.equal((await (await revealLesson(post({}), id2, after.deps)).json()).lesson.gave_up, false, "after s8 no give-up is needed");
 });
 
+test("a teacher reply that lands after a reveal keeps the reveal (no stale stage written back)", async () => {
+  const h = harness();
+  const id = await newLesson(h);
+  await h.store.updateStage(id, "reveal");
+  // The teacher's answer is held until the reveal has happened.
+  let release!: () => void;
+  const held = new Promise<void>((r) => { release = r; });
+  let asked!: () => void;
+  const asking = new Promise<void>((r) => { asked = r; });
+  h.deps.runtime = async () => ({
+    provider: "anthropic-key",
+    send: () => (asked(), new Response(new ReadableStream({
+      async start(c) {
+        await held;
+        c.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ text: "What does the status code tell you?" })}\n\ndata: ${JSON.stringify({ cost: 0, done: true })}\n\n`));
+        c.close();
+      },
+    }))),
+  });
+  const turn = teacherTurn(post({ message: "hi" }), id, h.deps);
+  await asking;
+  assert.equal((await revealLesson(post({}), id, h.deps)).status, 200);
+  release();
+  assert.equal((await turn).status, 200);
+  const lesson = (await h.store.get(id))!;
+  assert.equal(lesson.stage, "explain", "the reveal's stage survives the late reply");
+  assert.ok(lesson.revealed_at);
+  assert.ok(lesson.turns_used > 0, "the turn is still counted");
+});
+
 test("publicLesson lists the steps a contributor can see, and nothing of the run", () => {
   const lesson: Lesson = { id: "l_1", owner: OWNER, repo_url: "https://github.com/o/r", issue_number: 1, run_id: "c_1", mode: "short", path: "A", stage: "kickoff", answer_key: "verified", turns_used: 3, created_at: "t", steps: {} };
   const view = publicLesson(lesson, "copilot");

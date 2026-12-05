@@ -352,19 +352,27 @@ function readme(top) {
   return name ? readFileSync(join(top, name), "utf8").slice(0, 200_000) : "";
 }
 
-/** A worktree's change against its HEAD, new files included. */
-async function diffOf(dir, { stage }) {
+// a/ and b/ whatever the user's git config says (diff.noprefix, diff.mnemonicPrefix):
+// every `+++ b/` reader below, and the site, expect them.
+const PREFIXES = ["-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false"];
+
+/** A worktree's change against `base` (its HEAD, or the commit the lesson
+ *  started from, so a fix the user already committed still counts), new files included. */
+/** The commit a local lesson started from, or HEAD (an older lesson file has none). */
+const startOf = (local) => /^[0-9a-f]{7,40}$/i.test(String(local?.sha ?? "")) ? String(local.sha) : "HEAD";
+
+async function diffOf(dir, { stage, base = "HEAD" }) {
   if (stage) {
     // The hidden worktree is ours: staging there touches nothing of the user's.
     await git(dir, ["add", "-A"]);
-    return git(dir, ["diff", "--cached", "--no-color", "--no-ext-diff", "HEAD"]);
+    return git(dir, [...PREFIXES, "diff", "--cached", "--no-color", "--no-ext-diff", base]);
   }
   // The user's checkout: read only, never staged.
-  let diff = await git(dir, ["diff", "--no-color", "--no-ext-diff", "HEAD"]);
+  let diff = await git(dir, [...PREFIXES, "diff", "--no-color", "--no-ext-diff", base]);
   const untracked = (await git(dir, ["ls-files", "--others", "--exclude-standard", "-z"])).split("\0").filter(Boolean);
   for (const file of untracked.slice(0, 200)) {
     // --no-index exits 1 when the files differ, which they always do here.
-    const out = await run("git", ["-C", dir, "diff", "--no-color", "--no-index", "--", "/dev/null", file], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }).catch((e) => ({ stdout: e.stdout ?? "" }));
+    const out = await run("git", ["-C", dir, ...PREFIXES, "diff", "--no-color", "--no-index", "--", "/dev/null", file], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }).catch((e) => ({ stdout: e.stdout ?? "" }));
     diff += out.stdout;
   }
   return diff;
@@ -739,13 +747,14 @@ async function lessonTool(name, id, args) {
     // Path B: their own change is what they'd contribute, so it gets checked and compared first.
     let own = "";
     if (s.lesson.path === "B" && !args.give_up) {
-      const dir = existsSync(lessonFile(id)) ? localLesson(id).dir : null;
-      const theirs = dir ? [...(await diffOf(dir, { stage: false }).catch(() => "")).matchAll(/^\+\+\+ b\/(\S+)/gm)].map((m) => m[1]) : [];
+      const local = existsSync(lessonFile(id)) ? localLesson(id) : null;
+      const dir = local?.dir ?? null;
+      const theirs = dir ? [...(await diffOf(dir, { stage: false, base: startOf(local) }).catch(() => "")).matchAll(/^\+\+\+ b\/(\S+)/gm)].map((m) => m[1]) : [];
       // yargs #2356: a working fix with no test. "Run their test" would send the agent looking for one.
       const tested = !dir || theirs.some((f) => TEST_FILE.test(f));
       own = tested
-        ? `\nFirst, their change (git -C ${dir ?? "<their checkout>"} diff): run their test without their fix and with it, and say whether it proves the fix. Then compare it with the key: what each does better, and anything theirs misses.`
-        : `\nFirst, their change (git -C ${dir} diff): it changes ${theirs.join(", ") || "no files"} and no test. Say so plainly: a fix needs the test that proves it (fails without the fix, passes with it), and a PR without one is usually sent back. Show how the key's test does that, ask them to add one to their change, and run it both ways. Then compare their fix with the key: what each does better, and anything theirs misses.`;
+        ? `\nFirst, their change (git -C ${dir ?? "<their checkout>"} diff${local ? ` ${startOf(local)}` : ""}): run their test without their fix and with it, and say whether it proves the fix. Then compare it with the key: what each does better, and anything theirs misses.`
+        : `\nFirst, their change (git -C ${dir} diff${local ? ` ${startOf(local)}` : ""}): it changes ${theirs.join(", ") || "no files"} and no test. Say so plainly: a fix needs the test that proves it (fails without the fix, passes with it), and a PR without one is usually sent back. Show how the key's test does that, ask them to add one to their change, and run it both ways. Then compare their fix with the key: what each does better, and anything theirs misses.`;
     }
     // Path A: a plan the s8 grader found would also work (werkzeug #3285) is worth setting beside the key.
     const alt = s.lesson.path === "A" && s.lesson.steps.find((x) => x.id === "s8")?.grade?.detail?.alternative === true
@@ -755,7 +764,7 @@ async function lessonTool(name, id, args) {
   }
   if (name === "lesson_submit_own") {
     const local = localLesson(id);
-    const diff = await diffOf(local.dir, { stage: false });
+    const diff = await diffOf(local.dir, { stage: false, base: startOf(local) });
     const body = await post("diff", { diff }, args.done === true ? "?submit=1" : "");
     return args.done === true ? `Submitted their change (${diff.length} bytes).\n${lessonText(body.lesson)}` : `Saved their change so far (${diff.length} bytes).`;
   }

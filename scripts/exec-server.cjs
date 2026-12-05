@@ -24,7 +24,8 @@
 
 'use strict';
 const http = require('node:http');
-const { spawn, execFileSync } = require('node:child_process');
+const { spawn, execFile, execFileSync } = require('node:child_process');
+const { StringDecoder } = require('node:string_decoder');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -44,6 +45,8 @@ const MAX_LIFETIME_MS = num('EXEC_MAX_LIFETIME_MS', 90 * 60_000);
 const SETUP_MS = num('EXEC_SETUP_MS', 25 * 60_000);
 const MAX_JSON_BYTES = 4 * 1024 * 1024;
 const MAX_READ_BYTES = 2 * 1024 * 1024;
+// A patch is not command output: its own cap, well under the client's 64 MiB response limit.
+const PATCH_BYTES = num('EXEC_PATCH_BYTES', 16 * 1024 * 1024);
 
 if (TOKEN.length < 32) {
   process.stderr.write('exec-server: EXEC_TOKEN must be at least 32 chars\n');
@@ -144,14 +147,17 @@ function runShell(command, timeoutMs, input) {
     let head = '';
     let tail = '';
     let total = 0;
-    const onData = (chunk) => {
-      const s = chunk.toString('utf8');
-      total += chunk.length;
+    const take = (s) => {
       if (head.length < limit / 2) head += s.slice(0, limit / 2 - head.length);
       else tail = (tail + s).slice(-limit / 2);
     };
-    child.stdout.on('data', onData);
-    child.stderr.on('data', onData);
+    // One decoder per stream: a multi-byte character split across two chunks
+    // decodes whole instead of as two U+FFFD.
+    for (const stream of [child.stdout, child.stderr]) {
+      const decoder = new StringDecoder('utf8');
+      stream.on('data', (chunk) => { total += chunk.length; take(decoder.write(chunk)); });
+      stream.on('end', () => take(decoder.end()));
+    }
     if (input) { child.stdin.on('error', () => {}); input.pipe(child.stdin); }
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; killTree(child); }, timeoutMs);
@@ -281,12 +287,23 @@ const handlers = {
     requireInit();
     // Stage everything (honoring .gitignore and our excludes), diff against
     // the baseline, then unstage so the agent's own `git diff` keeps working.
-    const result = await runShell(
-      'git add -A && git -c core.quotepath=off diff --cached --binary --no-color --no-ext-diff HEAD; s=$?; git reset -q; exit $s',
-      CMD_TIMEOUT_MS,
-    );
-    if (result.exit_code !== 0 || result.truncated) throw new HttpError(500, result.truncated ? 'patch exceeds the output limit' : `diff failed: ${result.output.slice(-500)}`);
-    return { patch: result.output };
+    const add = await runShell('git add -A', CMD_TIMEOUT_MS);
+    if (add.exit_code !== 0) throw new HttpError(500, `diff failed: ${add.output.slice(-500)}`);
+    try {
+      // stdout alone (git's warnings never enter the patch), decoded whole, up to
+      // PATCH_BYTES. --no-renames: a move is a delete plus an add, which publishing
+      // accepts; a `rename from` header it refuses (lib/apply-diff.ts).
+      const patch = await new Promise((resolve, reject) => execFile('git',
+        ['-c', 'core.quotepath=off', 'diff', '--cached', '--binary', '--no-color', '--no-ext-diff', '--no-renames', 'HEAD'],
+        { cwd: ROOT, encoding: 'utf8', maxBuffer: PATCH_BYTES, timeout: CMD_TIMEOUT_MS, windowsHide: true },
+        (error, stdout, stderr) => error ? reject(Object.assign(error, { stderr })) : resolve(stdout)));
+      return { patch };
+    } catch (error) {
+      throw new HttpError(500, error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
+        ? `patch exceeds ${PATCH_BYTES} bytes` : `diff failed: ${String(error.stderr || error.message).slice(-500)}`);
+    } finally {
+      await runShell('git reset -q', CMD_TIMEOUT_MS);
+    }
   },
 };
 

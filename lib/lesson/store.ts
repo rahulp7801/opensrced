@@ -70,6 +70,11 @@ export interface LessonStore {
   create(lesson: Omit<Lesson, "id" | "created_at" | "steps" | "turns_used">): Promise<Lesson>;
   /** Throws LessonNotFoundError. */
   updateStage(id: string, stage: Stage, fields?: LessonUpdate): Promise<Lesson>;
+  /** The fields only, stage untouched. For writes that are not a transition
+   *  (turn counts, the key's status, a checkpoint): writing back the stage read
+   *  before a slow model call would undo a reveal made meanwhile.
+   *  Throws LessonNotFoundError. */
+  update(id: string, fields: LessonUpdate): Promise<Lesson>;
   /** Throws LessonNotFoundError. */
   saveStep(id: string, step: LessonStep): Promise<Lesson>;
   /** Throws LessonNotFoundError. */
@@ -115,6 +120,10 @@ export class MemoryLessonStore implements LessonStore {
 
   async updateStage(id: string, stage: Stage, fields: LessonUpdate = {}): Promise<Lesson> {
     return this.mutate(id, (lesson) => ({ ...lesson, ...fields, stage }));
+  }
+
+  async update(id: string, fields: LessonUpdate): Promise<Lesson> {
+    return this.mutate(id, (lesson) => ({ ...lesson, ...fields }));
   }
 
   async saveStep(id: string, step: LessonStep): Promise<Lesson> {

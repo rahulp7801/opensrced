@@ -40,6 +40,18 @@ test("classifyAiPolicy: bans, disclosure requirements, and silence", () => {
   assert.match(classifyAiPolicy("Intro.\nWe do not accept AI-generated patches. Thanks.").excerpt!, /^We do not accept AI-generated patches\./);
 });
 
+test("classifyAiPolicy: words that start with 'ai' are not AI (aim, airflow, aiohttp); A.I. and plurals still are", () => {
+  for (const text of [
+    "We do not accept pull requests that aim to change the public API without prior discussion.",
+    "We don't merge changes that add airflow-specific hacks.",
+    "Please state the aim of the change.",
+    "We support aiohttp 3.9 and newer.",
+    "You can use aiohttp's test client.",
+  ]) assert.equal(classifyAiPolicy(text).stance, "unknown", text);
+  assert.equal(classifyAiPolicy("We do not accept code written with A.I. tools.").stance, "ban");
+  assert.equal(classifyAiPolicy("We do not accept patches produced by LLMs.").stance, "ban");
+});
+
 test("classifyAiPolicy: a rule against AI co-author trailers is not a ban (requests' AI_POLICY.md)", () => {
   const requests = [
     "- Every contribution has to be backed by a human who unequivocally owns the copyright for all changes.",

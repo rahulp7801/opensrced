@@ -37,6 +37,15 @@ export function gh(token: string, options: { fetch?: typeof fetch } = {}): GitHu
 type PageInfo = { hasNextPage: boolean; endCursor: string | null };
 type Connection<T> = { nodes: T[]; pageInfo: PageInfo };
 
+/** The partial data of a GraphQL answer whose only errors are NOT_FOUND, or
+ *  null for any other error. Octokit throws (GraphqlResponseError) whenever
+ *  the answer has errors, even when the rest of it is good data: one deleted
+ *  repository in a batched query would otherwise sink the whole batch. */
+export function notFoundData<T>(error: unknown): T | null {
+  const e = error as { errors?: Array<{ type?: string }>; data?: T };
+  return e?.data && e.errors?.length && e.errors.every((x) => x.type === "NOT_FOUND") ? e.data : null;
+}
+
 /** Follow one GraphQL connection by cursor and return all of its nodes.
  *  The query declares `$cursor: String` and selects
  *  `nodes { ... } pageInfo { hasNextPage endCursor }` on the connection that

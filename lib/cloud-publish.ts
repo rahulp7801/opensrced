@@ -113,7 +113,7 @@ export async function publishCloudRun(
     const tests = testOutcome(stored.preview.executed ? stored.preview.verification : null);
     let message: string;
     try {
-      message = String((await push({ repo: followup.repo, branch: followup.branch, diff: stored.diff, commit_message: stored.preview.commit_message, author: input.author }, input.token, input.signal, input.viewerId)).message ?? "Pushed");
+      message = String((await push({ repo: followup.repo, branch: followup.branch, diff: stored.diff, commit_message: stored.preview.commit_message, author: input.author, exact: stored.preview.executed, signoff: stored.preview.signoff }, input.token, input.signal, input.viewerId)).message ?? "Pushed");
     } catch (error) {
       const reason = error instanceof Error ? error.message : "The isolated push failed.";
       await writeRecord(input.viewerId, { ...run, pr_status: "failed", pr_failure_reason: reason.slice(0, 500), ...withLog(run, note) }).catch(() => {});

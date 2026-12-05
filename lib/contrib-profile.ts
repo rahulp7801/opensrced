@@ -78,7 +78,9 @@ function matching(dir: string, sub: string, re: RegExp): string[] {
 
 // ── Policy text classification (exported for tests) ────────────────────
 
-const AI = String.raw`(?:AI|A\.I\.|LLM|large language model|artificial intelligence|generative|machine[- ]generated|ChatGPT|Copilot|Claude)`;
+// Closed with (?!\w), not \b: without it "aim", "air", "aiohttp" read as "AI" (a ban
+// on "pull requests that aim to…"), and \b would fail after "A.I.". Plurals allowed ("LLMs").
+const AI = String.raw`(?:(?:AI|A\.I\.|LLM|large language model|artificial intelligence|generative|machine[- ]generated|ChatGPT|Copilot|Claude)s?(?!\w))`;
 
 const BAN_PATTERNS = [
   new RegExp(String.raw`(?:do not|don't|does not|doesn't|will not|won't|cannot|can't|no longer|never)\s+(?:accept|merge|allow|permit|take)s?\b[^.\n]{0,80}?\b${AI}`, "i"),

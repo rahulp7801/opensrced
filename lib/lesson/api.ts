@@ -191,7 +191,7 @@ export async function getLesson(id: string, deps: LessonDeps): Promise<Response>
   // The hidden fix finishes while the contributor works on kickoff.
   if (lesson.answer_key === "pending") {
     const status = await deps.keyStatus(lesson);
-    if (status !== "pending") lesson = await deps.store.updateStage(lesson.id, lesson.stage, { answer_key: status });
+    if (status !== "pending") lesson = await deps.store.update(lesson.id, { answer_key: status });
   }
   // Pin the commit the code viewer and the IDE show, once. A failed lookup
   // leaves it unpinned (the viewer says so) and is retried on the next read.
@@ -199,7 +199,7 @@ export async function getLesson(id: string, deps: LessonDeps): Promise<Response>
     let sha: string | null = null;
     try { sha = await deps.headSha(parseRunTarget(lesson.repo_url).repo, AbortSignal.timeout(10_000)); }
     catch (error) { (deps.log ?? console.warn)(`[lesson] could not pin a commit: ${error instanceof Error ? error.message : String(error)}`); }
-    if (validSha(sha)) lesson = await deps.store.updateStage(lesson.id, lesson.stage, { base_sha: sha.toLowerCase() });
+    if (validSha(sha)) lesson = await deps.store.update(lesson.id, { base_sha: sha.toLowerCase() });
   }
   const [runtime, messages] = await Promise.all([deps.runtime(), deps.store.listMessages(lesson.id, 50)]);
   // s10's docs-first suggestion (PLAN §9.5 item 4), from the kickoff notes and questions.
@@ -300,7 +300,7 @@ export async function submitStep(req: Request, id: string, stepParam: string, de
       }
       calls = result.calls;
       if (!result.grade) {
-        await deps.store.updateStage(lesson.id, lesson.stage, { turns_used: lesson.turns_used + calls });
+        await deps.store.update(lesson.id, { turns_used: lesson.turns_used + calls });
         return json({ error: "The grader did not return a usable answer. Please retry." }, 502);
       }
       grade = result.grade;
@@ -402,7 +402,7 @@ async function teacherExchange(lesson: Lesson, message: string, step: StepId | n
   const at = new Date().toISOString();
   await deps.store.appendMessage(lesson.id, { role: "user", content: message, step, at });
   await deps.store.appendMessage(lesson.id, { role: "teacher", content: reply.text, step, at });
-  await deps.store.updateStage(lesson.id, lesson.stage, { turns_used: lesson.turns_used + reply.calls });
+  await deps.store.update(lesson.id, { turns_used: lesson.turns_used + reply.calls });
   const asked = askedMark(ctx.graph, message);
   if (asked) await deps.mapped?.(lesson, asked);
   return { text: reply.text, turnsLeft: budgetState(runtime.provider, lesson.turns_used + reply.calls).left };
@@ -456,7 +456,7 @@ export async function saveIdeDiff(req: Request, id: string, deps: LessonDeps, su
   if (typeof diff !== "string" || diff.length > MAX_DIFF_BYTES) return json({ error: "Expected { diff: string } under 1 MB" }, 400);
   if (lesson.revealed_at) return json({ error: "The fix has been revealed; your diff is kept as it was." }, 409);
   if (!submit) {
-    const saved = await deps.store.updateStage(lesson.id, lesson.stage, { ide_diff: diff });
+    const saved = await deps.store.update(lesson.id, { ide_diff: diff });
     return json({ ok: true, savedAt: new Date().toISOString(), bytes: diff.length, submitted: Boolean(saved.ide_submitted_at) });
   }
   if (lesson.path !== "B") return json({ error: "Switch the lesson to \"write it yourself\" first." }, 409);
@@ -494,7 +494,7 @@ export async function draftClaim(req: Request, id: string, deps: LessonDeps): Pr
   catch (error) {
     return json({ error: error instanceof Error ? error.message : "The draft could not be written." }, 502);
   }
-  await deps.store.updateStage(lesson.id, lesson.stage, { turns_used: lesson.turns_used + 1 });
+  await deps.store.update(lesson.id, { turns_used: lesson.turns_used + 1 });
   let draft: string;
   try { draft = finishClaimDraft(text); }
   catch (error) {

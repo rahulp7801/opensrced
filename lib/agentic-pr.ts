@@ -395,7 +395,8 @@ export async function createDraftPrFromLog(args: CreatePrArgs): Promise<PrResult
   try {
     await run(
       "git",
-      ["-C", clone, "worktree", "add", "-b", branch, worktreeDir],
+      // -B: a failed earlier attempt of this run left the branch behind; reset it.
+      ["-C", clone, "worktree", "add", "-B", branch, worktreeDir],
       { env, timeout: 30_000 },
     );
   } catch (e) {
@@ -418,6 +419,8 @@ export async function createDraftPrFromLog(args: CreatePrArgs): Promise<PrResult
   const patchPath = path.join(path.dirname(worktreeDir), "agentic.patch");
   const applied = await applyDiff(worktreeDir, diff, patchPath, {
     env,
+    // A box patch is a real git diff: publish it exactly or not at all.
+    exact: args.stored.preview.executed,
     // Fetch recent history into the shared shallow clone so --3way can
     // reach blob parents. 50 commits covers recent-drift cases and is much
     // cheaper than --unshallow on a large repo. pushAuth carries the
@@ -444,10 +447,11 @@ export async function createDraftPrFromLog(args: CreatePrArgs): Promise<PrResult
   //      in AI-generated code. It runs before Gemini so generated content
   //      cannot leave this worker until the scan completes cleanly.
   {
-    const { scanSecrets, formatLogBlock: fmtGitleaks } = await import("./gitleaks-scanner");
-    // Include raw deletion/context lines and keep target ignore files below
-    // the application-owned root so they cannot weaken the publication gate.
-    const scanResult = await scanSecrets(path.dirname(worktreeDir));
+    const { changeForScan, scanSecrets, formatLogBlock: fmtGitleaks } = await import("./gitleaks-scanner");
+    // The change only (the patch and the files it touches), in an
+    // application-owned directory: see changeForScan.
+    const scanDir = await changeForScan(path.join(path.dirname(worktreeDir), "scan"), diff, worktreeDir, applied.files);
+    const scanResult = await scanSecrets(scanDir).finally(() => rm(scanDir, { recursive: true, force: true }).catch(() => {}));
     await appendFile(args.logPath, fmtGitleaks(scanResult)).catch(() => {});
     if (scanResult.status !== "clean") {
       await cleanupWorktree();
@@ -585,8 +589,11 @@ export async function createDraftPrFromLog(args: CreatePrArgs): Promise<PrResult
   }
 
   // 6. Push branch with a one-shot auth header (user token or installation token).
+  //    --force: the branch is this run's own (its name carries the run id), and
+  //    publishing is only retried while no PR exists, so anything already there
+  //    is a failed earlier attempt of this same publish, never someone's work.
   try {
-    await run("git", [...pushAuth, "-C", worktreeDir, "push", "-u", pushRemote, branch], {
+    await run("git", [...pushAuth, "-C", worktreeDir, "push", "--force", "-u", pushRemote, branch], {
       env,
       timeout: 90_000,
     });

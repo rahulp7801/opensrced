@@ -9,6 +9,7 @@ import { sessionUserId } from "@/lib/require-session";
 import { parseRunTarget } from "@/lib/run-target";
 import { getStoredGraph } from "@/lib/graph-store";
 import { graphNav } from "@/lib/ide/graph-nav";
+import { resolveRepositoryToken } from "@/lib/crucible/tokens";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,10 @@ export async function GET(req: NextRequest) {
   try { repo = parseRunTarget(req.nextUrl.searchParams.get("repo")).repo; }
   catch { return Response.json({ error: "Invalid repository" }, { status: 400 }); }
   if (!/^[\p{L}\p{N}_$]{1,200}$/u.test(symbol)) return Response.json({ error: "Invalid symbol" }, { status: 400 });
+  // Stored graphs are not per user on a local (Docker) deployment: check the
+  // caller can read the repository first, as the graph routes do.
+  try { await resolveRepositoryToken(userId, repo, req.signal); }
+  catch { return Response.json({ error: "Repository not accessible" }, { status: 403 }); }
   let stored;
   try { stored = await getStoredGraph(userId, repo); }
   catch (error) {

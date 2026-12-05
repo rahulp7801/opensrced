@@ -65,6 +65,10 @@ export type ApplyOpts = {
   /** Fetch more history so `git apply --3way` can resolve blob parents.
    *  Return false (or throw) to skip the 3-way tiers. Runs at most once. */
   deepen?: () => Promise<boolean>;
+  /** Git tiers only: the context must match. For a real `git diff` taken in
+   *  the exec box, which needs no fuzz; fuzz there could land the reviewed
+   *  hunk on a different function that upstream left looking the same. */
+  exact?: boolean;
 };
 
 /** Rewrite every hunk header's line counts from the hunk body. Models
@@ -118,14 +122,16 @@ export function normalizeDiff(raw: string): string {
   // LF throughout; files that use CRLF get it back per file in matchLineEndings.
   let diff = recountHunks(raw.replace(/\r\n/g, "\n"));
 
-  diff = diff.replace(
-    /^--- ([^/\n][^\n]*)/gm,
-    (_, path: string) => `--- a/${path.replace(/^a\//, "")}`,
-  );
-  diff = diff.replace(
-    /^\+\+\+ ([^/\n][^\n]*)/gm,
-    (_, path: string) => `+++ b/${path.replace(/^b\//, "")}`,
-  );
+  // Headers only: a `---` line directly followed by `+++`. A deleted SQL/Lua
+  // comment line ("-- note" → "--- note") inside a hunk is not one.
+  const lines = diff.split("\n");
+  for (let i = 0; i + 1 < lines.length; i++) {
+    if (!lines[i].startsWith("--- ") || !lines[i + 1].startsWith("+++ ")) continue;
+    lines[i] = lines[i].replace(/^--- ([^/\n][^\n]*)/, (_, path: string) => `--- a/${path.replace(/^a\//, "")}`);
+    lines[i + 1] = lines[i + 1].replace(/^\+\+\+ ([^/\n][^\n]*)/, (_, path: string) => `+++ b/${path.replace(/^b\//, "")}`);
+    i++;
+  }
+  diff = lines.join("\n");
 
   if (!diff.endsWith("\n")) diff += "\n";
   return diff;
@@ -136,7 +142,10 @@ export function normalizeDiff(raw: string): string {
  *  timestamp), plus both names on `diff --git` lines, which git and GNU patch
  *  also honour. */
 export function diffTouchedFiles(diff: string): string[] {
-  const headers = [...diff.matchAll(/^(?:\+\+\+|---) (?:[ab]\/)?([^\t\n]+)/gm)].map((m) => m[1].trimEnd());
+  // Every `+++` line, and a `---` line only when `+++` follows it: a deleted
+  // "-- comment" line is not a file. Over-inclusive on purpose otherwise, since
+  // the path checks run on this list.
+  const headers = [...diff.matchAll(/^(?:\+\+\+ |--- (?=[^\n]*\n\+\+\+ ))(?:[ab]\/)?([^\t\n]+)/gm)].map((m) => m[1].trimEnd());
   const gitNames = [...diff.matchAll(/^diff --git a\/(\S+) b\/(\S+)\s*$/gm)].flatMap((m) => [m[1], m[2]]);
   return [...new Set([...headers, ...gitNames].filter((p) => p !== "/dev/null"))];
 }
@@ -226,6 +235,7 @@ export async function applyDiff(
       if (tier.threeWay) await restore(dir, files, env);
     }
   }
+  if (opts.exact) return { ok: false, errors };
 
   // GNU patch slides hunks to find their match, which handles the very
   // common case of Claude writing the right change with a wrong @@ line

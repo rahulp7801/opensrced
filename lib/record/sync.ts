@@ -13,7 +13,7 @@ import type { TimelineEvent } from "../contrib-guard";
 import type { Db } from "../db/client";
 import type { GraphData } from "../graph";
 import { contributions, repos, users } from "../db/schema";
-import type { GitHubClient } from "../gh";
+import { notFoundData, type GitHubClient } from "../gh";
 import { recordMerge } from "./continuity";
 import { closingObjection } from "./signals";
 import { appendEvents, ensureRepo, ensureUser, mergedPoints, POINTS, rebuildStanding, type StandingEvent } from "./standing";
@@ -109,7 +109,9 @@ async function fetchPrs(client: GitHubClient, prs: Array<{ owner: string; name: 
     decls.push(`$o${i}: String!, $n${i}: String!, $p${i}: Int!`);
     return `r${i}: repository(owner: $o${i}, name: $n${i}) { pullRequest(number: $p${i}) { ${PR_FIELDS} } }`;
   });
-  const data = await client.graphql<Record<string, { pullRequest: PrNode | null } | null>>(`query Prs(${decls.join(", ")}) { ${parts.join("\n")} }`, vars);
+  type Answer = Record<string, { pullRequest: PrNode | null } | null>;
+  const data = await client.graphql<Answer>(`query Prs(${decls.join(", ")}) { ${parts.join("\n")} }`, vars)
+    .catch((error: unknown) => { const partial = notFoundData<Answer>(error); if (partial) return partial; throw error; });
   return prs.map((_, i) => data[`r${i}`]?.pullRequest ?? null);
 }
 

@@ -331,7 +331,7 @@ async function publishLocalFollowup(
   forgetFinished(input.id);
   await appendFile(record.log_path, `\n[publish] confirmed by the owner at ${new Date().toISOString()}: "${CONFIRMATION}"\n`).catch(() => {});
   try {
-    const pushed = await push({ repo: target.repo, branch: target.branch, diff: stored.diff, commit_message: stored.preview.commit_message, author: input.author }, input.token);
+    const pushed = await push({ repo: target.repo, branch: target.branch, diff: stored.diff, commit_message: stored.preview.commit_message, author: input.author, exact: stored.preview.executed, signoff: stored.preview.signoff }, input.token);
     await appendFile(record.log_path, `[publish] ${sanitizeLogValue(pushed.message)} (follow-up to ${target.url})\n`).catch(() => {});
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);

@@ -39,8 +39,9 @@ test("PR pushes use the user's identity, preserve unrelated files, and block a f
     const scanner = await import("../gitleaks-scanner");
     let scanClean = true;
     t.mock.method(scanner, "scanSecrets", async (scanRoot: string) => {
-      assert.ok(existsSync(join(scanRoot, "fix.patch")), "scan must include the raw patch");
-      assert.ok(existsSync(join(scanRoot, "repo", "file.txt")), "scan must also include final source");
+      assert.ok(existsSync(join(scanRoot, "change.patch")), "scan must include the raw patch");
+      assert.ok(existsSync(join(scanRoot, "files", "file.txt")), "scan must also include the final source of each changed file");
+      assert.ok(!existsSync(join(scanRoot, "files", "keep.orig")), "but not the files the patch leaves alone (an upstream key fixture is not this change's)");
       return { status: scanClean ? "clean" : "error", findings: [], findingCount: 0, durationMs: 0 };
     });
     const { pushPrPatch } = await import("../pr-push");

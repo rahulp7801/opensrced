@@ -6,13 +6,19 @@ import { promisify } from "node:util";
 import { childEnv } from "./child-env";
 import { gitAuthArgs } from "./git-auth";
 import { applyDiff } from "./apply-diff";
-import { scanSecrets } from "./gitleaks-scanner";
+import { changeForScan, scanSecrets } from "./gitleaks-scanner";
 import { githubApi } from "./github-api";
 
 const exec = promisify(execFile);
 /** `author` is required when `token` is a GitHub App installation token,
  *  which cannot read /user. */
-export type PushPatch = { repo: string; branch: string; diff: string; commit_message: string; author?: { login: string; id: number } };
+export type PushPatch = {
+  repo: string; branch: string; diff: string; commit_message: string; author?: { login: string; id: number };
+  /** A box patch (preview.executed): apply it exactly, no fuzz (lib/apply-diff.ts). */
+  exact?: boolean;
+  /** The project asks for a DCO sign-off (preview.signoff): `git commit -s`. */
+  signoff?: boolean;
+};
 
 /** Shared by the local runner and the disposable Vercel worker. */
 export async function pushPrPatch(input: PushPatch, token: string) {
@@ -27,13 +33,13 @@ export async function pushPrPatch(input: PushPatch, token: string) {
     const git = async (args: string[]) => (await exec("git", ["-c", `core.hooksPath=${hooks}`, ...args], { env, timeout: 60_000, maxBuffer: 5_000_000, windowsHide: true })).stdout.trim();
     const user = input.author ?? await githubApi<{ login: string; id: number }>("/user", token);
     await git([...gitAuthArgs(token), "clone", "--depth=50", "--single-branch", "--branch", input.branch, `https://github.com/${input.repo}.git`, repo]);
-    const applied = await applyDiff(repo, input.diff, join(root, "fix.patch"), { env });
+    const applied = await applyDiff(repo, input.diff, join(root, "fix.patch"), { env, exact: input.exact });
     if (!applied.ok) throw new Error("The patch could not be applied. Regenerate it against the current PR head.");
     if (!await git(["-C", repo, "diff", "--cached", "--name-only"])) throw new Error("No changes to push; this patch may already be applied.");
-    // root is application-owned and includes fix.patch, not only final files.
-    const scan = await scanSecrets(root);
+    // The change only (the patch and the files it touches): see changeForScan.
+    const scan = await scanSecrets(await changeForScan(join(root, "scan"), input.diff, repo, applied.files));
     if (scan.status !== "clean") throw new Error(`Secret scan did not pass (${scan.status}). Push blocked.`);
-    await git(["-C", repo, "-c", `user.name=${user.login}`, "-c", `user.email=${user.id}+${user.login}@users.noreply.github.com`, "commit", "-m", input.commit_message]);
+    await git(["-C", repo, "-c", `user.name=${user.login}`, "-c", `user.email=${user.id}+${user.login}@users.noreply.github.com`, "commit", ...(input.signoff ? ["-s"] : []), "-m", input.commit_message]);
     // A normal push rejects concurrent changes instead of overwriting them.
     await git([...gitAuthArgs(token), "-C", repo, "push", "origin", `HEAD:refs/heads/${input.branch}`]);
     const sha = await git(["-C", repo, "rev-parse", "HEAD"]);

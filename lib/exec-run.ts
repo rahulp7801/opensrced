@@ -181,14 +181,17 @@ export async function finalizeExec(
   opts: { verify: boolean; extraLint?: string[]; evalHook?: EvalHook; baseline?: Baseline },
 ): Promise<ExecOutcome> {
   const log = (s: string) => appendFile(logPath, s).catch(() => {});
+  // Set once final.patch is on disk: a later failure (verification, the box
+  // dying) leaves the run unverified, never patchless.
+  let patchPath: string | null = null;
   try {
     const patch = await boxPatch(session.box);
     if (!patch.trim()) {
       await log("\n[exec] the workspace has no changes; nothing to publish\n");
       return { patchPath: null, verification: null, setup: session.setup };
     }
-    const patchPath = path.join(session.workDir, "final.patch");
-    await writeFile(patchPath, patch, { mode: 0o600 });
+    await writeFile(path.join(session.workDir, "final.patch"), patch, { mode: 0o600 });
+    patchPath = path.join(session.workDir, "final.patch");
     // The patch, fenced, so the run page shows exactly what would be published.
     await log(`\n[exec] final patch = git diff of the workspace (${patch.length} bytes)\n\`\`\`diff\n${patch.trimEnd()}\n\`\`\`\n`);
     if (!opts.verify) return { patchPath, verification: null, setup: session.setup };
@@ -206,7 +209,7 @@ export async function finalizeExec(
     return { patchPath, verification, setup: session.setup };
   } catch (error) {
     await log(`\n[exec] finalize failed: ${(error instanceof Error ? error.message : String(error)).slice(0, 500)} — run is UNVERIFIED\n`);
-    return { patchPath: null, verification: null, setup: session.setup };
+    return { patchPath, verification: null, setup: session.setup };
   } finally {
     await session.box.stop();
   }

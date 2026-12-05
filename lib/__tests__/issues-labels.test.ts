@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { detectResolved, fromEstablishedRepos, notReadyLabel } from "../issues";
+import { detectResolved, fromEstablishedRepos, notReadyLabel, repoStars } from "../issues";
 
 // Real label names from pandas, VS Code, React, numpy, Next.js, pydantic and CPython (lowercased, as scoreIssue sees them).
 const notReady: Array<[string, RegExp]> = [
@@ -93,4 +93,22 @@ for (const label of ["pending release", "pending-release", "awaiting release", "
 test(`"stale" doesn't read as fixed`, () => {
   assert.equal(detectResolved("t", "", ["stale"]), null);
   assert.equal(detectResolved("t", "", ["Stale", "fixed"])?.reason, 'label "fixed" suggests resolved');
+});
+
+test("repoStars: more than 60 repositories take more queries, and every one gets its count", async (t) => {
+  let queries = 0;
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    queries++;
+    const { variables } = JSON.parse(String(init.body)) as { variables: Record<string, string> };
+    const data: Record<string, unknown> = {};
+    for (let i = 0; `o${i}` in variables; i++) data[`r${i}`] = { stargazerCount: 5000, isArchived: false };
+    return Response.json({ data });
+  });
+  const repos = Array.from({ length: 80 }, (_, i) => `org/repo${i}`);
+  const stars = await repoStars([...repos, "org/repo0"], "token");
+  assert.equal(queries, 2);
+  assert.equal(stars.size, 80);
+  assert.ok(repos.every((r) => stars.get(r) === 5000));
+  assert.equal((await repoStars([], "token")).size, 0, "no repositories, no query");
+  assert.equal(queries, 2);
 });

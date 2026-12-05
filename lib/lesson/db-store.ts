@@ -109,9 +109,16 @@ export class DbLessonStore implements LessonStore {
   }
 
   async updateStage(id: string, stage: Stage, fields: LessonUpdate = {}): Promise<Lesson> {
+    return this.write(id, { stage }, fields);
+  }
+
+  async update(id: string, fields: LessonUpdate): Promise<Lesson> {
+    return this.write(id, {}, fields);
+  }
+
+  private async write(id: string, set: Partial<typeof lessons.$inferInsert>, fields: LessonUpdate): Promise<Lesson> {
     const key = rowKey(id);
     if (!key) throw new LessonNotFoundError(id);
-    const set: Partial<typeof lessons.$inferInsert> = { stage };
     if (fields.answer_key !== undefined) set.answerKeyStatus = fields.answer_key === "pending" ? null : fields.answer_key;
     if (fields.turns_used !== undefined) set.turnsUsed = fields.turns_used;
     if (fields.gave_up !== undefined) set.gaveUp = fields.gave_up;

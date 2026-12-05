@@ -88,7 +88,14 @@ export const SUGGESTED_MIN_STARS = 100;
 /** Star counts for owner/name repositories in one GraphQL query; archived
  *  and missing repositories map to null. Issue search can't filter by stars. */
 export async function repoStars(repos: string[], token: string, signal?: AbortSignal): Promise<Map<string, number | null>> {
-  const list = [...new Set(repos)].slice(0, 60);
+  // 60 aliases a query; more repositories take more queries, not a cut-off
+  // that read the 61st on as "too few stars".
+  const unique = [...new Set(repos)];
+  const chunks = Array.from({ length: Math.ceil(unique.length / 60) }, (_, i) => unique.slice(i * 60, i * 60 + 60));
+  return new Map((await Promise.all(chunks.map((chunk) => starsOf(chunk, token, signal)))).flatMap((m) => [...m]));
+}
+
+async function starsOf(list: string[], token: string, signal?: AbortSignal): Promise<Map<string, number | null>> {
   const variables: Record<string, string> = {};
   const fields = list.map((full, i) => {
     const [owner, name] = full.split("/");

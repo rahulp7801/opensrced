@@ -1,9 +1,22 @@
-// Input sanitization utilities for all user-facing inputs.
-// Prevents prompt injection, command injection, and XSS.
+// Input hygiene for untrusted values: strip control characters, cap lengths,
+// and reduce repo ids, file paths, branch names and PR numbers to safe shapes
+// (or reject them).
+//
+// This is NOT a prompt-injection defense, and no string filter can be one.
+// Injection is contained by design elsewhere:
+//  - lib/claude-tools.ts: Claude runs with --tools "" (no built-ins),
+//    --strict-mcp-config and an --allowed-tools list of our repo-scoped MCP
+//    tools: read-only, plus write/run tools only when an exec box exists,
+//    acting inside that credential-free box, never on the host.
+//  - lib/sandbox-egress.ts: worker VMs can reach only an allowlist of hosts,
+//    so a hijacked run can't send keys or tokens anywhere else.
+//  - lib/verify.ts: the host re-runs the declared tests itself; the PR's
+//    "Tests run" comes from that, never from the model's account.
 
 /**
- * Sanitize text that will be interpolated into LLM prompts.
- * Strips control characters and common prompt injection patterns.
+ * Clean text that will be interpolated into an LLM prompt: normalize newlines,
+ * strip control characters (except newline and tab), collapse long blank runs,
+ * cap the length. It does not detect or remove injected instructions.
  */
 export function sanitizeForPrompt(input: string, maxLength = 5000): string {
   const cleaned = input

@@ -56,7 +56,7 @@ async function act(pr, events, state, snapshot, tok) {
   }
   const stored = await readPreview(path.join('.dispatches', d.id));
   if (!stored || stored.preview.verification?.status === 'failed') { console.log('  follow-up: no verified patch; nothing pushed'); return; }
-  const r = await pushPrPatch({ repo: snapshot.head_repo, branch: snapshot.head_ref, diff: stored.diff, commit_message: stored.preview.commit_message }, tok);
+  const r = await pushPrPatch({ repo: snapshot.head_repo, branch: snapshot.head_ref, diff: stored.diff, commit_message: stored.preview.commit_message, exact: stored.preview.executed, signoff: stored.preview.signoff }, tok);
   console.log(`  follow-up: ${r.message}`);
 }
 

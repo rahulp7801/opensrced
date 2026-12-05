@@ -68,8 +68,15 @@ function fakeGitHub(prs: Record<string, PrNode | null>) {
     const { query, variables } = JSON.parse(String(init.body)) as { query: string; variables: Record<string, unknown> };
     calls.push(query);
     const data: Record<string, unknown> = {};
-    for (let i = 0; `o${i}` in variables; i++) data[`r${i}`] = { pullRequest: prs[`${variables[`o${i}`]}/${variables[`n${i}`]}#${variables[`p${i}`]}`] ?? null };
-    return new Response(JSON.stringify({ data }), { headers: { "content-type": "application/json" } });
+    const errors: object[] = [];
+    for (let i = 0; `o${i}` in variables; i++) {
+      const pr = prs[`${variables[`o${i}`]}/${variables[`n${i}`]}#${variables[`p${i}`]}`] ?? null;
+      // As GitHub answers it: a missing repository is null data plus a NOT_FOUND error
+      // (which Octokit throws on), not quietly null.
+      data[`r${i}`] = pr ? { pullRequest: pr } : null;
+      if (!pr) errors.push({ type: "NOT_FOUND", path: [`r${i}`], message: "Could not resolve to a Repository" });
+    }
+    return new Response(JSON.stringify(errors.length ? { data, errors } : { data }), { headers: { "content-type": "application/json" } });
   }) as unknown as typeof globalThis.fetch;
   return { client: gh(`t-${Math.random()}`, { fetch }), calls };
 }
@@ -130,6 +137,12 @@ test("syncContributions: a merge marks its files changed on the map; a broken gr
   assert.ok(coverage.every((row) => row.level === "changed" && row.nodeId.startsWith("web")));
   const [user] = await connection.db.select().from(users).where(eq(users.id, "github|3"));
   assert.equal((user.settings.nextInArea as { repo: string }).repo, "acme/broken", "the latest merge's card");
+});
+
+test("syncContributions: only NOT_FOUND is tolerated; any other GraphQL error still fails the run", async () => {
+  const fetch = (async () => new Response(JSON.stringify({ data: null, errors: [{ type: "RATE_LIMITED", message: "API rate limit exceeded" }] }),
+    { headers: { "content-type": "application/json" } })) as unknown as typeof globalThis.fetch;
+  await assert.rejects(syncContributions(connection.db, gh(`t-${Math.random()}`, { fetch }), Infinity, async () => null), /rate limit/i);
 });
 
 test("syncContributions: a deadline in the past starts no batch", async () => {

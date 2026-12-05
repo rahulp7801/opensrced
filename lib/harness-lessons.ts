@@ -313,7 +313,7 @@ export async function setHarnessKey(req: Request, id: string, db: Db, userId: st
     throw error;
   }
   await db.update(harnessLessonContext).set({ ...key, updatedAt: new Date() }).where(eq(harnessLessonContext.lessonId, rowKey(own.id)!));
-  const updated = await new DbLessonStore(async () => db).updateStage(own.id, own.stage, { answer_key: keyStatusOf(key) });
+  const updated = await new DbLessonStore(async () => db).update(own.id, { answer_key: keyStatusOf(key) });
   return json({ lesson: publicLesson(updated) });
 }
 

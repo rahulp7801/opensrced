@@ -815,8 +815,14 @@ function outcomeOf(run: DispatchWithLog, preview: Preview | null, hasDiff: boole
     return { tone: "alert", title: "Publishing failed", body: `${run.pr_failure_reason ?? "GitHub did not accept the pull request."} You can try again from the review below.` };
   }
   const v = preview.verification;
+  // "verified" means the declared tests and lint pass on the final patch; only
+  // regression === "reproduced" shows the test actually catches the bug.
+  if (v?.status === "verified" && v.regression === "reproduced") {
+    return { tone: "ok", title: run.dry_run ? "A verified fix, ready to read" : "A verified fix, ready for your review", body: PROOF.reproduced };
+  }
   if (v?.status === "verified") {
-    return { tone: "ok", title: run.dry_run ? "A verified fix, ready to read" : "A verified fix, ready for your review", body: PROOF[v.regression] || `${sentence(v.reason)}.` };
+    const proof = PROOF[v.regression] || `${sentence(v.reason)}.`;
+    return { tone: "signal", title: "Tests pass, but the fix isn't proven", body: `${proof} Read the change carefully before trusting it.` };
   }
   // Failing tests are told by their reason; otherwise the regression check says it plainest.
   const why = !preview.executed ? "No code was run to check it." : !v ? "No passing test run was observed."

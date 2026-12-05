@@ -7,7 +7,7 @@ import { repos } from "../db/schema";
 import type { GitHubClient } from "../gh";
 import {
   askedFor, clipAtWord, closeReason, quoteFor, requestIn, MAX_VOICES, cohortQueries, COHORT_SLICES, COHORT_WINDOWS, engagementAdvice, fetchRepoProfile, maintainersOf, MIN_SAMPLE, prType,
-  profileFindings, PROFILE_RULES, repoProfile, RepoNotFoundError, RepoProfileFetchError, storedProfile, summarizeProfile, windowText,
+  PARTIAL_PROFILE_TTL_MS, profileFindings, PROFILE_RULES, repoProfile, RepoNotFoundError, RepoProfileFetchError, storedProfile, summarizeProfile, windowText,
   type CloseReason, type PrType, type ProfilePr, type RepoProfile,
 } from "../repo-profile";
 
@@ -993,6 +993,21 @@ test("the profile is stored on the repo's row and reused for a day, whatever the
   const reread = client([[pr(), pr(), pr()], [], []]);
   assert.equal((await repoProfile(db, reread.client, "acme/app", { now: new Date("2026-11-02T02:00:00Z") })).window.prs, 3);
   assert.equal((await storedProfile(db, "Acme", "App"))?.rules, PROFILE_RULES);
+});
+
+test("a profile whose AI policy could not be read is read again within the hour, not kept for a day", async () => {
+  const db = connection.db;
+  const t0 = new Date("2026-11-05T00:00:00Z");
+  const named = { repository: { nameWithOwner: "Acme/Partial" } };
+  const failed = client([[pr()], [], []], new Error("rate limited"), named);
+  assert.equal((await repoProfile(db, failed.client, "acme/partial", { now: t0 })).aiPolicy, null);
+  const soon = client([[pr()], [], []], undefined, named);
+  await repoProfile(db, soon.client, "acme/partial", { now: new Date(t0.getTime() + 5 * 60_000) });
+  assert.equal(soon.calls.length, 0, "minutes later: the stored copy");
+  const later = client([[pr()], [], []], "We do not accept AI-generated code.", named);
+  const reread = await repoProfile(db, later.client, "acme/partial", { now: new Date(t0.getTime() + PARTIAL_PROFILE_TTL_MS + 1) });
+  assert.ok(later.calls.length > 0, "past the short TTL: read again");
+  assert.equal(reread.aiPolicy?.stance, "banned");
 });
 
 // tqdm: 1 of 97 outside PRs merged and 96 never answered. Said before work starts, not only under Pace.

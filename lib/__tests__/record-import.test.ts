@@ -30,7 +30,11 @@ function fakeGitHub(opts: { merged: Pr[]; opened: Pr[]; contributedTo?: number |
     const { query, variables } = JSON.parse(String(init.body)) as { query: string; variables: Record<string, string> };
     let data: unknown;
     if (query.includes("query Contributed(")) {
-      data = { user: opts.contributedTo === null ? null : { repositoriesContributedTo: { totalCount: opts.contributedTo ?? 0 } } };
+      // GitHub's real answer for an unknown login: null data plus a NOT_FOUND error, which Octokit throws on.
+      if (opts.contributedTo === null) {
+        return new Response(JSON.stringify({ data: { user: null }, errors: [{ type: "NOT_FOUND", path: ["user"], message: "Could not resolve to a User" }] }), { headers: { "content-type": "application/json" } });
+      }
+      data = { user: { repositoriesContributedTo: { totalCount: opts.contributedTo ?? 0 } } };
     } else {
       queries.push(variables.q);
       const nodes = variables.q.includes("is:merged") ? opts.merged : opts.opened;

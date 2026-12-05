@@ -389,6 +389,16 @@ test("a lesson over stdio: graphify's map of the checkout goes up, rubrics come 
     await request("tools/call", { name: "lesson_submit_own", arguments: { lesson: LESSON_ID } });
     assert.match(JSON.parse(seen.at(-1)!.body).diff, /new\.py/);
     assert.equal(execFileSync("git", ["-C", dir, "diff", "--cached", "--name-only"], { encoding: "utf8" }), "", "nothing staged in the user's checkout");
+
+    // A fix they already committed is still their change, and their git config's
+    // diff prefixes (mnemonicPrefix writes i/ and w/) don't change the paths read.
+    execFileSync("git", ["-C", dir, "config", "diff.mnemonicPrefix", "true"]);
+    writeFileSync(join(dir, "app", "fill.py"), "import pandas as pd\n\ndef fill(df, value):\n    return df.fillna(value)  # theirs\n");
+    execFileSync("git", ["-C", dir, "commit", "-qam", "my fix"]);
+    await request("tools/call", { name: "lesson_submit_own", arguments: { lesson: LESSON_ID } });
+    const committed = JSON.parse(seen.at(-1)!.body).diff as string;
+    assert.match(committed, /^\+\+\+ b\/app\/fill\.py$/m);
+    assert.match(committed, /# theirs/);
   } finally {
     child.kill();
   }

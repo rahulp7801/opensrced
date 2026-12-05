@@ -423,6 +423,41 @@ describe("applyDiff", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
+  test("a deleted '-- comment' line is a deletion, not a file header: git's own patch applies", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "opensrcer-apply-"));
+    const git = (...args: string[]) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t.t", ...args], { encoding: "utf8" });
+    git("init", "-q");
+    git("config", "core.autocrlf", "false");
+    writeFileSync(join(dir, "schema.sql"), "CREATE TABLE t (a int);\n-- legacy column, remove me\nSELECT 1;\n");
+    git("add", "-A");
+    git("commit", "-qm", "init");
+    writeFileSync(join(dir, "schema.sql"), "CREATE TABLE t (a int);\nSELECT 1;\n");
+    const patch = git("diff");
+    git("checkout", "--", "schema.sql");
+    assert.match(patch, /^--- legacy column, remove me$/m, "git writes the deletion as '--- …'");
+    assert.match(normalizeDiff(patch), /^--- legacy column, remove me$/m, "left alone");
+    assert.deepEqual(diffTouchedFiles(normalizeDiff(patch)), ["schema.sql"]);
+    const res = await applyDiff(dir, patch, join(dir, "..", "sql.patch"), { exact: true });
+    assert.ok(res.ok, !res.ok ? res.errors.join(" | ") : "");
+    assert.equal(readFileSync(join(dir, "schema.sql"), "utf8"), "CREATE TABLE t (a int);\nSELECT 1;\n");
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("exact: a patch whose context no longer matches is refused, not fuzzed onto look-alike code", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "opensrcer-apply-"));
+    const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { stdio: "pipe" });
+    git("init", "-q");
+    // Upstream refactored a() since the run; b() still has the same line.
+    writeFileSync(join(dir, "m.py"), "def a(limit=10):\n    x = 1\n    return x\n\ndef b():\n    y = 2\n    limit = 10\n    return y\n");
+    git("add", "-A");
+    git("-c", "user.name=t", "-c", "user.email=t@t.t", "commit", "-qm", "init");
+    const reviewed = "diff --git a/m.py b/m.py\n--- a/m.py\n+++ b/m.py\n@@ -1,4 +1,4 @@\n def a():\n     x = 1\n-    limit = 10\n+    limit = 20\n     return x\n";
+    const res = await applyDiff(dir, reviewed, join(dir, "..", "exact.patch"), { exact: true });
+    assert.equal(res.ok, false);
+    assert.equal(execFileSync("git", ["-C", dir, "status", "--porcelain"], { encoding: "utf8" }), "", "nothing changed");
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   test("normalizes missing a/ b/ prefixes before applying", async () => {
     const dir = repo();
     const bare = SAMPLE_DIFF.replace("--- a/", "--- ").replace("+++ b/", "+++ ");

@@ -92,6 +92,24 @@ test("host box: edit, run, and the patch is git diff of the workspace", async ()
   });
 });
 
+test("host box: the patch is exact for large non-ASCII files, has no git warnings, and a move is a delete plus an add", async () => {
+  await withHostBox(async (box) => {
+    // Well over one pipe chunk and over the command-output cap, in 3-byte characters:
+    // a chunk boundary inside a character used to decode as U+FFFD, and the cap lost the patch.
+    const lines = Array.from({ length: 4000 }, (_, i) => `第${i}行：这是一份很长的中文文档。`);
+    await boxRequest(box, "POST", "/write", { path: "docs/zh.md", content: lines.join("\n") + "\n" });
+    await runInBox(box, "git mv math.js add.js");
+    const patch = await boxPatch(box);
+    assert.ok(!patch.includes("�"), "no replacement characters");
+    for (const line of lines) assert.ok(patch.includes(`+${line}\n`), line);
+    assert.equal(await boxPatch(box), patch, "the same workspace gives the same patch");
+    assert.match(patch, /^diff --git/, "nothing but the diff (no git add warnings) before the first header");
+    assert.doesNotMatch(patch, /^rename (?:from|to) /m);
+    assert.match(patch, /^\+\+\+ b\/add\.js$/m);
+    assert.match(patch, /^--- a\/math\.js$/m);
+  }, { OPENSRCER_EXEC_OUTPUT_BYTES: "8192" });
+});
+
 test("host box: commands never see host credentials", async () => {
   await withHostBox(async (box) => {
     const run = await runInBox(box, "env");

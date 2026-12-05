@@ -28,6 +28,9 @@ import { changelogLocation, isBotAuthor, TEST_PATH, testsInline, TITLE_PATTERNS,
 export const PROFILE_SAMPLE = 100;
 /** A profile is read again after this long. */
 export const PROFILE_TTL_MS = 24 * 60 * 60_000;
+/** A profile whose AI policy could not be read (a rate limit, a timeout) is
+ *  read again sooner: until then check_pr has no AI policy to warn from. */
+export const PARTIAL_PROFILE_TTL_MS = 15 * 60_000;
 /** Bumped when what a profile says changes (2: AI co-author rules aren't bans; the owner's .github repo counts;
  *  3: who may open PRs; 4: a rule against AI with no human involved isn't a ban, Rust test shares, PR-pause pins;
  *  5: hard-wrapped policies read a sentence at a time, Node and Home Assistant no longer read as bans;
@@ -1148,8 +1151,12 @@ export async function repoProfile(db: Db, client: GitHubClient, repo: string, op
   const [owner, name] = splitRepo(repo);
   const [row] = await db.select({ profile: repos.profile, profiledAt: repos.profiledAt }).from(repos)
     .where(and(sql`lower(${repos.owner}) = ${owner.toLowerCase()}`, sql`lower(${repos.name}) = ${name.toLowerCase()}`)).limit(1);
-  if (!opts.refresh && row?.profile && (row.profile as RepoProfile).rules === PROFILE_RULES && row.profiledAt && now.getTime() - row.profiledAt.getTime() < PROFILE_TTL_MS) {
-    return row.profile as RepoProfile;
+  const stored = row?.profile as RepoProfile | undefined;
+  // Only the AI policy: check_pr warns from it. A missing `wanted` or
+  // `community` costs a hint, not worth re-reading the whole profile for.
+  const ttl = stored?.aiPolicy === null ? PARTIAL_PROFILE_TTL_MS : PROFILE_TTL_MS;
+  if (!opts.refresh && stored && stored.rules === PROFILE_RULES && row.profiledAt && now.getTime() - row.profiledAt.getTime() < ttl) {
+    return stored;
   }
   const profile = await fetchRepoProfile(client, repo, now);
   const [canonicalOwner, canonicalName] = profile.repo.split("/");

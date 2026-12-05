@@ -85,6 +85,9 @@ export function symbolsUnlocked(gate: LeakGate): boolean {
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A name as a whole token: `sessions.py` matches "sessions.py," but not "mysessions.py". */
 const namedIn = (text: string, name: string) => new RegExp(`(?<![\\w./-])${escape(name)}(?![\\w-])`, "i").test(text);
+/** A file by any path that ends in it: "flask/sessions.py" and "./sessions.py"
+ *  name src/flask/sessions.py as surely as "sessions.py" does. */
+const fileNamedIn = (text: string, name: string) => new RegExp(`(?<![\\w.-])${escape(name)}(?![\\w-])`, "i").test(text);
 const basename = (file: string) => file.slice(file.lastIndexOf("/") + 1);
 /** A symbol that is also an English word (`render`, `session`) counts only
  *  when written as code: in backticks, called, or as a member. Identifier-
@@ -111,7 +114,7 @@ export function checkLeak(reply: string, diff: string, gate: LeakGate, contribut
   const theirs = (name: string) => namedIn(contributorText, name);
   if (!fileNamesUnlocked(gate)) {
     for (const file of facts.files) {
-      const hit = [file, basename(file)].find((name) => namedIn(reply, name) && !theirs(name));
+      const hit = [file, basename(file)].find((name) => fileNamedIn(reply, name) && !fileNamedIn(contributorText, name));
       if (hit) reasons.push(`names a changed file: ${hit}`);
     }
   }

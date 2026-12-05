@@ -125,6 +125,9 @@ test("listOpenIssues: reads open PRs past the newest 100, and a comment linking 
     issue(1591, "t", "I have a question about the fix in #12."),
     // A curly apostrophe, as a phone types it.
     issue(1592, "t", "I’ll take this one."),
+    // Not claims: a maintainer's ask, and "and have branch protection".
+    issue(1593, "t", "Please discuss the approach here before opening a PR."),
+    issue(1594, "t", "We use GitHub Actions and have branch protection on main."),
     // immer #284: a pinned announcement isn't a task.
     { ...issue(284, "Who is using immer?", "We are!"), isPinned: true },
     // marshmallow #2953: Renovate's dashboard isn't a task.
@@ -202,7 +205,7 @@ test("listOpenIssues: reads open PRs past the newest 100, and a comment linking 
     [7038, "open PR #3746"], [7039, null], [888, 'the issue says "I have a draft ready"'], [889, null],
     [8427, "a patch is posted in a comment by @w"], [8428, null], [2628, "the issue includes a patch"],
     [11215, 'claimed by @w: "I opened python-poetry/poetry-core#999"'], [11216, null],
-    [1589, "the issue includes a patch"], [1590, 'claimed by @w: "and have a small fix"'], [1591, null], [1592, `claimed by @w: "I'll take this"`], [284, null], [2953, null], [1620, null], [1621, null], [2505, null], [19695, null], [628, null], [629, null], [2834, null], [630, null], [2182, null], [779, null], [631, null], [4910, null], [4683, null], [4911, null],
+    [1589, "the issue includes a patch"], [1590, 'claimed by @w: "and have a small fix"'], [1591, null], [1592, `claimed by @w: "I'll take this"`], [1593, null], [1594, null], [284, null], [2953, null], [1620, null], [1621, null], [2505, null], [19695, null], [628, null], [629, null], [2834, null], [630, null], [2182, null], [779, null], [631, null], [4910, null], [4683, null], [4911, null],
     [15983, `claimed by @w: "I'm interested in working on this"`],
     [3068, `claimed by @w: "I'd be happy to open a PR"`], [3069, `claimed by @w: "may I open a PR"`], [3070, null],
     [6146, `offered to @hoodmane by @w: "@hoodmane would you like to open a PR"`], [6147, `offered to @someone by @w: "@someone feel free to send a PR"`], [6148, null],

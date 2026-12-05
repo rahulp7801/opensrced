@@ -17,6 +17,7 @@ import { graphContext, scopeNodesFor } from "@/lib/recs/ingest";
 import { readJsonBody } from "@/lib/request-body";
 import { sessionAccount } from "@/lib/require-session";
 import { parseRunTarget } from "@/lib/run-target";
+import { resolveRepositoryToken } from "@/lib/crucible/tokens";
 import { ensureUser } from "@/lib/users";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,13 @@ const json = (body: unknown, status = 200) => Response.json(body, { status, head
 
 async function graphOf(userId: string, repo: string) {
   return (await getStoredGraph(userId, repo))?.graph ?? null;
+}
+
+/** Stored graphs are not per user on a local (Docker) deployment: check the
+ *  caller can read the repository first, as the graph routes do. */
+async function canRead(userId: string, repo: string, signal: AbortSignal): Promise<boolean> {
+  try { await resolveRepositoryToken(userId, repo, signal); return true; }
+  catch { return false; }
 }
 
 export async function GET(req: NextRequest) {
@@ -41,6 +49,7 @@ export async function GET(req: NextRequest) {
   catch { return json({ error: "Invalid repository" }, 400); }
   const issue = Number(sp.get("issue"));
   if (!Number.isSafeInteger(issue) || issue < 1) return json({ error: "issue must be a positive whole number" }, 400);
+  if (!await canRead(account.id, repo, req.signal)) return json({ error: "Repository not accessible" }, 403);
   const [owner, name] = repo.split("/");
   const repoId = await findRepoId(db, repo);
   const known = repoId === null ? new Map() : await mapLevels(db, account.id, repoId);
@@ -67,6 +76,7 @@ export async function POST(req: Request) {
   catch { return json({ error: "Invalid repository" }, 400); }
   const file = body?.file;
   if (typeof file !== "string" || !file.trim() || file.length > 1_000) return json({ error: "Expected { repo, file }" }, 400);
+  if (!await canRead(account.id, repo, req.signal)) return json({ error: "Repository not accessible" }, 403);
   const graph = await graphOf(account.id, repo);
   if (!graph) return json({ marked: 0 });
   const db = await getDb();

@@ -41,6 +41,10 @@ test("should block: replies that quote the fix or name what is still hidden", ()
     ["The condition should be: if not self.should_set_cookie(app, session) and not is_redirect then return.", /quotes an added line/],
     ["Have a look at src/flask/sessions.py, it decides when cookies are written.", /names a changed file: src\/flask\/sessions\.py/],
     ["Open sessions.py and read the cookie logic.", /names a changed file: sessions\.py/],
+    // A shorter path to the same file is the same file.
+    ["Have a look at flask/sessions.py.", /names a changed file: sessions\.py/],
+    ["Open `flask/sessions.py`", /names a changed file: sessions\.py/],
+    ["see ./sessions.py", /names a changed file: sessions\.py/],
     ["What does save_session do when the response is a redirect?", /names a changed symbol: save_session/],
     ["The new test, test_cookie_written_on_redirect, would check it.", /names a changed (symbol|file)/],
     ["A test could do: response = client.get(\"/login-then-redirect\") and then assert \"session\" in response.headers[\"Set-Cookie\"].", /quotes an added line/],
@@ -61,6 +65,8 @@ test("should allow: Socratic questions about behaviour and areas", () => {
     "You are right that the status code matters. What range of status codes counts as a redirect?",
     // An English word that is also a short symbol does not trip unless written as code.
     "Which session settings could change this?",
+    // Another file that merely ends the same way is not the changed one.
+    "Compare it with mysessions.py in the example app.",
   ];
   for (const reply of allowed) assert.deepEqual(checkLeak(reply, DIFF, kickoff), { leak: false, reasons: [] }, reply);
 });

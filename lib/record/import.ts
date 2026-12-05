@@ -9,7 +9,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { splitRepo } from "../ai-policy";
 import type { Db } from "../db/client";
 import { contributions, repos, users } from "../db/schema";
-import { graphqlPaginate, type GitHubClient } from "../gh";
+import { graphqlPaginate, notFoundData, type GitHubClient } from "../gh";
 import { spamSignals, SPAM, type OpenedPr, type Signals } from "./signals";
 import { appendEvents, assertLogin, ensureRepo, ensureUser, importedPoints, rebuildStanding, type StandingEvent } from "./standing";
 
@@ -52,12 +52,16 @@ export async function fetchHistory(client: GitHubClient, login: string, now = ne
   const since = new Date(now.getTime() - SPAM.windowDays * 86_400_000).toISOString().slice(0, 10);
   // -user: PRs merged into your own repos say nothing about a maintainer's
   // trust, and a busy day in them is not a spam burst.
-  const [merged, contributed, opened] = await Promise.all([
+  // The user first: GitHub answers an unknown login with a NOT_FOUND error
+  // (which Octokit throws), and the searches would fail on it with another.
+  type Contributed = { user: { repositoriesContributedTo: { totalCount: number } } | null };
+  const contributed = await client.graphql<Contributed>(CONTRIBUTED, { login })
+    .catch((error: unknown) => { const partial = notFoundData<Contributed>(error); if (partial) return partial; throw error; });
+  if (!contributed.user) throw new GitHubUserNotFoundError(login);
+  const [merged, opened] = await Promise.all([
     graphqlPaginate<SearchPr>(client, SEARCH, { q: `is:pr is:merged is:public author:${login} -user:${login}` }, ["search"], IMPORT.mergedPages),
-    client.graphql<{ user: { repositoriesContributedTo: { totalCount: number } } | null }>(CONTRIBUTED, { login }),
     graphqlPaginate<SearchPr>(client, SEARCH, { q: `is:pr is:public author:${login} -user:${login} created:>=${since}` }, ["search"], IMPORT.openedPages),
   ]);
-  if (!contributed.user) throw new GitHubUserNotFoundError(login);
   return {
     merged: merged.filter(isPublicPr).filter((n) => n.mergedAt).map((n) => ({ repo: n.repository.nameWithOwner, number: n.number, createdAt: n.createdAt, mergedAt: n.mergedAt! })),
     contributedTo: contributed.user.repositoriesContributedTo.totalCount,

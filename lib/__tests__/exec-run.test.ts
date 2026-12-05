@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { initBox, startExecBox, type ExecBox } from "../exec-box";
-import { detectEnv, envRecipesOn, recipePlan, runSetup, setupPromptNotes } from "../exec-run";
+import { detectEnv, envRecipesOn, finalizeExec, recipePlan, runSetup, setupPromptNotes, type ExecSession } from "../exec-run";
+import { createServer } from "node:http";
 import type { SetupPlan } from "../contrib-profile";
 import { CI_SHIM, DEFAULT_TIMEOUTS } from "../env/recipe";
 import type { Detection } from "../env/detect";
@@ -111,4 +112,49 @@ test("runSetup: failure is reported with its output and never throws", async () 
     assert.equal(none.status, "none");
     assert.match(setupPromptNotes(none), /No environment is pre-installed/);
   });
+});
+
+test("finalizeExec: a box that dies during verification leaves the run unverified, not patchless", async () => {
+  const patch = "diff --git a/m.py b/m.py\n--- a/m.py\n+++ b/m.py\n@@ -1 +1 @@\n-x = 1\n+x = 2\n";
+  // /diff answers; every later request (the verification /run) fails like a dead box.
+  const server = createServer((req, res) => {
+    res.writeHead(req.url === "/diff" ? 200 : 500, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(req.url === "/diff" ? { patch } : { error: "box gone" }));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const workDir = mkdtempSync(path.join(tmpdir(), "opensrcer-finalize-"));
+  try {
+    const port = (server.address() as { port: number }).port;
+    const logPath = path.join(workDir, "run.log");
+    writeFileSync(logPath, "```verification\ntest: pytest\n```\n");
+    let stopped = false;
+    const session = { box: { mode: "host", url: `http://127.0.0.1:${port}`, token: "t", stop: async () => { stopped = true; } }, workDir, setup: { status: "none" } } as unknown as ExecSession;
+    const out = await finalizeExec(session, logPath, { verify: true });
+    assert.equal(out.patchPath, path.join(workDir, "final.patch"));
+    assert.equal(readFileSync(out.patchPath!, "utf8"), patch);
+    assert.equal(out.verification, null);
+    assert.ok(stopped, "the box is still stopped");
+    assert.match(readFileSync(logPath, "utf8"), /run is UNVERIFIED/);
+  } finally {
+    server.close();
+    rmSync(workDir, { recursive: true, force: true });
+  }
+});
+
+test("finalizeExec: no changes in the box is still no patch", async () => {
+  const server = createServer((_req, res) => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ patch: "" })); });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const workDir = mkdtempSync(path.join(tmpdir(), "opensrcer-finalize-"));
+  try {
+    const port = (server.address() as { port: number }).port;
+    const logPath = path.join(workDir, "run.log");
+    writeFileSync(logPath, "");
+    const session = { box: { mode: "host", url: `http://127.0.0.1:${port}`, token: "t", stop: async () => {} }, workDir, setup: { status: "none" } } as unknown as ExecSession;
+    const out = await finalizeExec(session, logPath, { verify: true });
+    assert.equal(out.patchPath, null);
+    assert.equal(existsSync(path.join(workDir, "final.patch")), false);
+  } finally {
+    server.close();
+    rmSync(workDir, { recursive: true, force: true });
+  }
 });

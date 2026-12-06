@@ -273,16 +273,32 @@ export async function checkPublishable(input: Pick<PublishInput, "id" | "viewerI
   const record = read(input.id);
   if (!record || record.auth0_user_id !== input.viewerId) throw new PublishError(404, "not found");
   if (await hiddenRunLocked(input.viewerId, record)) throw new PublishError(403, HIDDEN_RUN_MESSAGE);
-  const checked = assertPublishable(record, input.confirmed, await readPreview(join(DISPATCH_DIR(), input.id)));
+  // "pending" with no publish running here means the server restarted mid-publish: that attempt is over.
+  const interrupted = record.pr_status === "pending" && !publishing.has(input.id);
+  const checked = assertPublishable(interrupted ? { ...record, pr_status: "failed" } : record, input.confirmed, await readPreview(join(DISPATCH_DIR(), input.id)));
   // A follow-up adds one commit with no PR text, so the page asks for no explanation.
   const words = record.followup_pr ? input.authorWords ?? null
     : assertUnderstood(await readUnderstanding(input.viewerId, input.id), input.authorWords ?? null, checked.preview);
   return { record, stored: withWords(checked, words) };
 }
 
+/** Local publishes running in this process. ponytail: one server process (next dev / next start), as local mode is. */
+const publishing = new Set<string>();
+
 /** `push` is replaceable in tests (follow-up runs only). */
 export async function publishDispatch(input: PublishInput, push: typeof pushPrPatch = pushPrPatch): Promise<Published> {
-  const { record, stored: checked } = await checkPublishable(input);
+  const checked = await checkPublishable(input);
+  // Two clicks can both pass the check before either marks the run pending; the second stops here.
+  if (publishing.has(input.id)) throw new PublishError(409, "Publishing is already in progress.");
+  publishing.add(input.id);
+  try {
+    return await publishChecked(input, checked, push);
+  } finally {
+    publishing.delete(input.id);
+  }
+}
+
+async function publishChecked(input: PublishInput, { record, stored: checked }: Awaited<ReturnType<typeof checkPublishable>>, push: typeof pushPrPatch): Promise<Published> {
   if (!input.token || !input.author) throw new PublishError(401, "Sign in with GitHub again: the PR is opened from your account.");
   if (record.followup_pr) return publishLocalFollowup({ ...input, token: input.token, author: input.author }, record, checked, push);
   const repoFull = record.repo_url.replace(/^https:\/\/github\.com\//, "");

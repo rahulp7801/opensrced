@@ -190,6 +190,27 @@ test("follow-up publish refuses a closed PR, someone else's PR, and records a fa
   } finally { cleanup(); restore(); ghPr.state = "open"; ghPr.author = "me"; }
 });
 
+test("publish gate: a publish interrupted by a restart can be retried; one still running can't be started twice", async () => {
+  const id = `d_test_pending_${process.pid}`;
+  // "pending" on disk with nothing running in this process: the server restarted mid-publish.
+  const cleanup = await fixture(id, { followup_pr: PR, pr_status: "pending" });
+  const restore = stubGitHub();
+  const author = { login: "me", id: 1 };
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let pushes = 0;
+  const push = async () => { pushes++; await held; return { ok: true, commit: "abc12345", message: "Pushed" }; };
+  try {
+    assert.equal((await checkPublishable({ id, viewerId: "owner", confirmed: true })).stored.diff, DIFF, "the interrupted attempt is over");
+    const first = publishDispatch({ id, viewerId: "owner", confirmed: true, token: "t", author }, push);
+    await assert.rejects(publishDispatch({ id, viewerId: "owner", confirmed: true, token: "t", author }, push), /already in progress/);
+    release();
+    assert.equal((await first).url, PR);
+    assert.equal(pushes, 1);
+    assert.equal(read(id)?.pr_status, "opened");
+  } finally { release(); cleanup(); restore(); }
+});
+
 // ── In the author's words ─────────────────────────────────────────────────
 
 const PR_BODY = buildPreview({

@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { commitArgs, refusedPaths } from "../agentic-pr";
+import { commitArgs, existingPrUrl, refusedPaths } from "../agentic-pr";
 import { buildPreview } from "../pr-preview";
 
 function profile(dco: boolean, aiTrailer: string | null) {
@@ -46,4 +46,11 @@ test("refusedPaths: workflow files anywhere, compiled code only for pytorch", ()
   assert.deepEqual(refusedPaths(diff("aten/src/x.cpp"), "pytorch/pytorch"), ["aten/src/x.cpp"]);
   assert.deepEqual(refusedPaths(diff("csrc/x.cu"), "vllm-project/vllm"), []);
   assert.deepEqual(refusedPaths(diff("src/a.py"), "pytorch/pytorch"), []);
+});
+
+test("existingPrUrl: a retried publish whose branch already has its PR gets that PR; any other gh failure is a failure", () => {
+  const cmd = "Command failed: gh pr create --repo o/r --head me:opensrcer/issue-7 --base main --title fix --body Related to https://github.com/o/r/pull/3 --draft\n";
+  assert.equal(existingPrUrl(`${cmd}a pull request for branch "me:opensrcer/issue-7" into branch "main" already exists:\nhttps://github.com/o/r/pull/12\n`), "https://github.com/o/r/pull/12");
+  assert.equal(existingPrUrl(`${cmd}pull request create failed: GraphQL: Head sha can't be blank (createPullRequest)\n`), null, "a link in the PR body is not the PR");
+  assert.equal(existingPrUrl(""), null);
 });

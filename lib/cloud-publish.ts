@@ -4,7 +4,7 @@
 // draft PR from a short-lived push VM that holds only the user's GitHub
 // token and egress to GitHub (scripts/sandbox-publish.cjs).
 
-import { del, put } from "@vercel/blob";
+import { BlobPreconditionFailedError, del, put } from "@vercel/blob";
 import { Sandbox } from "@vercel/sandbox";
 import { readJson, privateJsonOptions } from "./blob-store";
 import { reserveCloudSlot } from "./cloud-capacity";
@@ -29,6 +29,38 @@ export async function getCloudPreview(owner: string, id: string): Promise<Stored
   if (preview.version !== 1 || typeof preview.title !== "string" || typeof preview.body !== "string" ||
       typeof preview.commit_message !== "string" || !Array.isArray(preview.blockers) || typeof diff !== "string") return null;
   return { preview: preview as PrPreview, diff };
+}
+
+/** Longer than the publish route's maxDuration (300 s): a lock this old belongs to a function that was killed, or
+ *  to one whose record write failed after the PR opened. */
+export const PUBLISH_LOCK_STALE_MS = 6 * 60_000;
+
+const lockConflict = (error: unknown) => error instanceof BlobPreconditionFailedError || (error instanceof Error && /already exists/i.test(error.message));
+
+/** One publish per run, across function instances: the lock blob is created without overwrite, so a second click
+ *  finds it and stops. A stale lock is taken over (once, by etag, so two retries can't both win); the retry can't
+ *  open a second PR, since it pushes the run's own branch and a branch that has its PR gets that PR back. */
+async function takePublishLock(owner: string, id: string): Promise<void> {
+  const path = runPublishLockPath(owner, id);
+  const body = JSON.stringify({ at: new Date().toISOString() });
+  const options = { ...privateJsonOptions, abortSignal: AbortSignal.timeout(15_000) };
+  try {
+    await put(path, body, { ...options, allowOverwrite: false });
+    return;
+  } catch (error) {
+    if (!lockConflict(error)) throw error;
+  }
+  const held = await readJson<{ at?: unknown }>(path, 10_000);
+  // NaN (no or unreadable time) counts as stale: nothing could ever clear that lock otherwise.
+  if (held && !(Date.now() - Date.parse(String(held.value.at)) <= PUBLISH_LOCK_STALE_MS)) {
+    try {
+      await put(path, body, { ...options, allowOverwrite: true, ifMatch: held.etag });
+      return;
+    } catch (error) {
+      if (!lockConflict(error)) throw error;
+    }
+  }
+  throw new PublishError(409, "Publishing already started for this run.");
 }
 
 export type PublishJob = {
@@ -101,13 +133,7 @@ export async function publishCloudRun(
     published = withEvidence(stored, input.approach, policy, input.profileUrl);
   }
 
-  // One publish per run, across function instances: the lock blob is created
-  // without overwrite, so a second click finds it and stops.
-  try {
-    await put(runPublishLockPath(input.viewerId, input.id), JSON.stringify({ at: new Date().toISOString() }), { ...privateJsonOptions, allowOverwrite: false, abortSignal: AbortSignal.timeout(15_000) });
-  } catch {
-    throw new PublishError(409, "Publishing already started for this run.");
-  }
+  await takePublishLock(input.viewerId, input.id);
   const note = `\n[publish] confirmed by the owner at ${new Date().toISOString()}\n`;
   if (followup) {
     const tests = testOutcome(stored.preview.executed ? stored.preview.verification : null);

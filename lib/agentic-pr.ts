@@ -84,6 +84,14 @@ async function run(
   }
 }
 
+/** gh's "a pull request for branch "me:b" into branch "main" already exists: https://github.com/o/r/pull/12" (on two
+ *  lines). A retried publish (a killed function, a record write that failed after the PR opened) pushes the run's own branch again and
+ *  finds its PR: that is the PR, not a failure. Only the URL right after "already exists:", since the failed command
+ *  line in the message also carries the PR body and whatever links it has. Exported for tests. */
+export function existingPrUrl(ghError: string): string | null {
+  return /already exists:\s*(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+)/.exec(ghError)?.[1] ?? null;
+}
+
 async function currentGithubUser(env: NodeJS.ProcessEnv): Promise<string | null> {
   try {
     const { stdout } = await run(ghBin(), ["api", "user", "--jq", ".login"], { env });
@@ -670,11 +678,15 @@ export async function createDraftPrFromLog(args: CreatePrArgs): Promise<PrResult
       );
       prUrl = stdout.trim().split("\n").pop() || "";
     } catch (e) {
-      await cleanupWorktree();
-      return {
-        ok: false,
-        reason: `gh pr create failed: ${e instanceof Error ? e.message : String(e)}`,
-      };
+      const existing = existingPrUrl(e instanceof Error ? e.message : "");
+      if (!existing) {
+        await cleanupWorktree();
+        return {
+          ok: false,
+          reason: `gh pr create failed: ${e instanceof Error ? e.message : String(e)}`,
+        };
+      }
+      prUrl = existing;
     }
   }
 

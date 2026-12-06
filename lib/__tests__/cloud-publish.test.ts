@@ -18,8 +18,9 @@ const fakeBlob = {
     const entry = store.get(path);
     return entry ? { statusCode: 200, stream: entry.body, blob: { size: entry.body.length, etag: entry.etag } } : null;
   },
-  async put(path: string, body: string, opts: { allowOverwrite?: boolean } = {}) {
+  async put(path: string, body: string, opts: { allowOverwrite?: boolean; ifMatch?: string } = {}) {
     if (store.has(path) && !opts.allowOverwrite) throw new Error("This blob already exists");
+    if (opts.ifMatch !== undefined && store.get(path)?.etag !== opts.ifMatch) throw new BlobPreconditionFailedError();
     store.set(path, { body, etag: String(++etags) });
     return { pathname: path };
   },
@@ -132,6 +133,30 @@ test("hosted publish: opens once from the stored preview and records the PR", as
   assert.equal(run?.pr_url, "https://github.com/acme/app/pull/12");
   assert.ok(run?.published_at);
   await assert.rejects(publishCloudRun({ id, viewerId: OWNER, confirmed: true, authorWords: WORDS, token: "t", author, signal }, job), /already published/);
+});
+
+test("hosted publish: a lock left by a killed publish is taken over once it is stale; a live one still stops a second click", async () => {
+  const { publishCloudRun, PUBLISH_LOCK_STALE_MS } = await import("../cloud-publish");
+  const { runIndexPath, runPublishLockPath } = await import("../cloud-run-state");
+  // Earlier tests' PRs count toward the daily cap; this one is about the lock.
+  const fresh = () => store.delete(runIndexPath(OWNER));
+  let jobs = 0;
+  const job = async () => { jobs++; return { ok: true as const, url: "https://github.com/acme/app/pull/13", tests: "not_run" }; };
+  const input = (id: string) => ({ id, viewerId: OWNER, confirmed: true, authorWords: WORDS, token: "t", author, signal });
+  const lock = (id: string, at: unknown) => store.set(runPublishLockPath(OWNER, id), { body: JSON.stringify({ at }), etag: String(++etags) });
+  const live = await seed();
+  lock(live, new Date(Date.now() - 60_000).toISOString());
+  await assert.rejects(publishCloudRun(input(live), job), /already started/);
+  const killed = await seed();
+  lock(killed, new Date(Date.now() - PUBLISH_LOCK_STALE_MS - 1_000).toISOString());
+  fresh();
+  assert.equal((await publishCloudRun(input(killed), job)).url, "https://github.com/acme/app/pull/13");
+  const garbled = await seed();
+  lock(garbled, "not a time");
+  fresh();
+  assert.equal((await publishCloudRun(input(garbled), job)).url, "https://github.com/acme/app/pull/13", "a lock with no readable time could never clear");
+  assert.equal(jobs, 2);
+  fresh();
 });
 
 test("hosted publish: the project's AI policy, read live, refuses a ban and adds the disclosure it asks for", async () => {

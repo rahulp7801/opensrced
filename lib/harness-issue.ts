@@ -164,6 +164,10 @@ const CLAIM = /\b(?:(?:i'?ll|i\s+will|i'?d\s+like\s+to|i\s+would\s+like\s+to|let
  *  pass on our donation link?"): it's theirs to take. "Would anyone like to …" names nobody, so it isn't. */
 const OFFER = /@([\w-]+)\b[^.?!\n]{0,40}?\b(?:(?:would|do|could)\s+you\s+(?:like|want)\s+to|feel\s+free\s+to|want\s+to)\s+(?:open|submit|send|make|raise)\s+(?:a\s+|the\s+)?(?:pr|pull\s+request)\b/i;
 
+/** A maintainer giving someone by name the go-ahead (aiohttp #14431, to "I can take a look … and work on the
+ *  deprecation": "@Adithya-1508 It's up to you I would totally go for it."). Only counted from a maintainer. */
+const GO_AHEAD = /@([\w-]+)\b[^.?!\n]{0,60}?\b(?:go\s+for\s+it|go\s+ahead\b(?!\s+and\s+close)|it'?s\s+(?:all\s+)?yours)\b/i;
+
 /** A maintainer handing stalled work on (marshmallow #2012, on a 2019 PR: "If anyone wants to take over: …"). */
 const TAKEOVER = /\b(?:if\s+any(?:one|body)\s+(?:wants|would\s+like)\s+to\s+take\s+(?:it\s+|this\s+)?over|(?:feel\s+free|you'?re\s+welcome)\s+to\s+take\s+(?:it\s+|this\s+)?over|up\s+for\s+grabs)\b/i;
 
@@ -190,6 +194,8 @@ function claimIn(i: IssueNode, fork: RegExp): string | null {
     if (hit) return `claimed by @${c.author?.login ?? "ghost"}: "${hit[0]}"`;
     const offer = OFFER.exec(straight(c.body));
     if (offer) return `offered to @${offer[1]} by @${c.author?.login ?? "ghost"}: "${offer[0]}"`;
+    const go = MAINTAINER_ROLES.has(c.authorAssociation) ? GO_AHEAD.exec(straight(c.body)) : null;
+    if (go) return `@${c.author?.login ?? "ghost"} gave @${go[1]} the go-ahead: "${go[0]}"`;
     if (PATCH.test(c.body)) return `a patch is posted in a comment by @${c.author?.login ?? "ghost"}`;
     if (fork.test(c.body)) return `a fix branch is linked in a comment by @${c.author?.login ?? "ghost"}`;
   }

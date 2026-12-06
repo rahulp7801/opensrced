@@ -12,8 +12,9 @@ import { migrateDb } from "../db/migrate";
 import { alerts, apiTokens, contributions, harnessEvents, lessonMessages, lessonSteps, lessons, mapCoverage, repos, standingEvents, users } from "../db/schema";
 import {
   type BlobStore, deleteLocalUserData, deleteUserBlobs, deleteUserRows, exportUserRows, listUserBlobs,
-  localUserRuns, localUserStats, userBlobPaths,
+  localUserRuns, localUserShares, localUserStats, userBlobPaths, withoutAccountRequests,
 } from "../account-data";
+import { newSharedFixId, sharedFixPath } from "../shared-fix";
 
 const ME = "github|100";
 const OTHER = "github|200";
@@ -169,4 +170,52 @@ test("local .dispatches: the account's runs and stats go, nothing else", () => {
     rmSync(dir, { recursive: true, force: true });
   }
   assert.deepEqual(localUserRuns(join(tmpdir(), "account-data-missing-dir"), ME), []);
+});
+
+test("shared-fix links, fork-CI and PR lifecycle records go too; another account's stay", async () => {
+  const saved = process.env.AUTH0_SECRET;
+  process.env.AUTH0_SECRET = "test-secret";
+  const dir = mkdtempSync(join(tmpdir(), "account-data-"));
+  try {
+    // Hosted: shares/<hmac(owner)>/ is listed and deleted with the rest.
+    const [mineShare, theirShare] = [sharedFixPath(newSharedFixId(ME))!, sharedFixPath(newSharedFixId(OTHER))!];
+    const { store, blobs } = memoryStore([`${userBlobPaths(ME).prefix}runs/c_1.json`, mineShare, theirShare]);
+    assert.equal(await deleteUserBlobs(store, ME), 2);
+    assert.deepEqual([...blobs.keys()], [theirShare]);
+
+    // Local: .dispatches beside .fixes, as the app lays them out.
+    const dispatches = join(dir, ".dispatches");
+    const fixes = join(dir, ".fixes");
+    const write = (path: string, body = "{}") => { mkdirSync(dirname(join(dir, path)), { recursive: true }); writeFileSync(join(dir, path), body); };
+    write(".dispatches/d_mine.json", JSON.stringify({ id: "d_mine", auth0_user_id: ME, pr_url: "https://github.com/acme/app/pull/7" }));
+    write(".dispatches/fork-ci/d_mine.json");
+    write(".dispatches/lifecycle/acme__app__7.json");
+    write(".dispatches/d_theirs.json", JSON.stringify({ id: "d_theirs", auth0_user_id: OTHER, pr_url: "https://github.com/acme/app/pull/8" }));
+    write(".dispatches/fork-ci/d_theirs.json");
+    write(".dispatches/lifecycle/acme__app__8.json");
+    const [mine, theirs] = [`${newSharedFixId(ME)}.json`, `${newSharedFixId(OTHER)}.json`];
+    write(`.fixes/${mine}`);
+    write(`.fixes/${theirs}`);
+    write(".fixes/0b0e5f9c-6a4f-4c1d-8e2a-1f2b3c4d5e6f.json"); // a legacy link names no owner
+    assert.deepEqual(localUserShares(fixes, ME), [mine]);
+    assert.equal(deleteLocalUserData(dispatches, ME), 1);
+    assert.deepEqual(readdirSync(join(dispatches, "fork-ci")), ["d_theirs.json"]);
+    assert.deepEqual(readdirSync(join(dispatches, "lifecycle")), ["acme__app__8.json"]);
+    assert.deepEqual(readdirSync(fixes).sort(), ["0b0e5f9c-6a4f-4c1d-8e2a-1f2b3c4d5e6f.json", theirs].sort());
+    // No secret, no share could have been made: nothing is looked for under shares/.
+    delete process.env.AUTH0_SECRET;
+    assert.equal(userBlobPaths(ME).shares, null);
+    assert.deepEqual(localUserShares(fixes, ME), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    if (saved === undefined) delete process.env.AUTH0_SECRET; else process.env.AUTH0_SECRET = saved;
+  }
+});
+
+test("withoutAccountRequests: the account's request goes, by GitHub id or login; others stay", () => {
+  const req = (id: string, github: string, githubId: number | null) => ({ id, name: "n", email: `${id}@x.io`, github, githubId, status: "approved" as const, createdAt: "t", updatedAt: "t" });
+  const list = [req("a", "Ada", 100), req("b", "renamed-ada", 100), req("c", "ADA", null), req("d", "bob", 200), req("e", "ada-lovelace", null)];
+  assert.deepEqual(withoutAccountRequests(list, ME, "ada").map((r) => r.id), ["d", "e"]);
+  assert.deepEqual(withoutAccountRequests(list, "local-dev", "local-dev").map((r) => r.id), ["a", "b", "c", "d", "e"]);
+  assert.deepEqual(withoutAccountRequests([], ME, "ada"), []);
 });

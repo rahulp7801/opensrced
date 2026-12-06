@@ -36,6 +36,13 @@ export function sharedFixOwnerPrefix(owner: string): string {
   return `shares/${ownerKey(owner)}/`;
 }
 
+/** Whether a share id was made by `owner`. Without AUTH0_SECRET no share could be made (newSharedFixId needs it), so
+ *  none is theirs; legacy UUID links name no owner. */
+export function sharedFixOwnedBy(owner: string, id: string): boolean {
+  if (!process.env.AUTH0_SECRET) return false;
+  return SCOPED_SHARED_FIX_ID.exec(id)?.[2] === ownerKey(owner);
+}
+
 /** Select expired records and anything beyond the per-account retention
  * window. Paths use reverse timestamps, so a single bounded Blob listing
  * contains the newest records first. */

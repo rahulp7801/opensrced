@@ -8,7 +8,8 @@
 
 import { join } from "node:path";
 import { del, list } from "@vercel/blob";
-import { deleteLocalUserData, deleteUserBlobs, deleteUserRows } from "@/lib/account-data";
+import { deleteLocalUserData, deleteUserBlobs, deleteUserRows, withoutAccountRequests } from "@/lib/account-data";
+import { updateRequests } from "@/lib/interest";
 import { cloudExecution } from "@/lib/cloud-run-state";
 import { readJsonBody } from "@/lib/request-body";
 import { authDisabled, sessionAccount } from "@/lib/require-session";
@@ -77,6 +78,8 @@ export async function DELETE(req: Request) {
     await revokeAccess(account.id);
     const db = await optionalDb();
     const rows = db ? await deleteUserRows(db, account.id) : 0;
+    // The early-access request holds their name and email; it lives in the same database.
+    if (db) await updateRequests((list) => withoutAccountRequests(list, account.id, account.login));
     const records = cloudExecution()
       ? await deleteUserBlobs({ list, del: (paths) => del(paths) }, account.id)
       : deleteLocalUserData(join(process.cwd(), ".dispatches"), account.id);

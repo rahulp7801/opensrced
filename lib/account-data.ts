@@ -7,9 +7,14 @@
 //              standing_events and alerts all reference it and go with it
 //              (ON DELETE CASCADE).
 //   Blob       users/<sha256(id)>/ (runs, summaries, graphs, lifecycle,
-//              fork CI) and stats/<sha256(id)>.json, when hosted.
+//              fork CI), stats/<sha256(id)>.json and shared-fix links
+//              (shares/<hmac(id)>/), when hosted.
 //   Local      .dispatches/<id>.{json,log} and .dispatches/<id>/ for the
-//              account's runs, and .dispatches/stats/<sha256(id)>.json.
+//              account's runs, their fork-CI and PR lifecycle records,
+//              .dispatches/stats/<sha256(id)>.json, and shared-fix links in
+//              .fixes/.
+//   Requests   the account's early-access request (name, email, login), in
+//              Postgres; app/api/me removes it with lib/interest.ts.
 //
 // Every path is derived from the account id with the same helpers the
 // writers use, and checked against those prefixes again before a delete, so
@@ -23,6 +28,8 @@ import type { Db } from "./db/client";
 import { alerts, apiTokens, contributions, harnessEvents, lessonMessages, lessonSteps, lessons, mapCoverage, standingEvents, users } from "./db/schema";
 import { ownerPrefix } from "./cloud-run-state";
 import { statsPath } from "./stats";
+import { sharedFixOwnedBy, sharedFixOwnerPrefix } from "./shared-fix";
+import type { InterestRequest } from "./interest";
 
 // ── Database ─────────────────────────────────────────────────────────
 
@@ -62,21 +69,22 @@ export type BlobStore = {
   del(pathnames: string[]): Promise<void>;
 };
 
-/** users/<hash>/ (a directory) and stats/<hash>.json (one file). */
-export function userBlobPaths(id: string): { prefix: string; stats: string } {
-  return { prefix: ownerPrefix(id).slice(0, -"runs/".length), stats: statsPath(id) };
+/** users/<hash>/ (a directory), stats/<hash>.json (one file) and shares/<hmac>/ (null without AUTH0_SECRET, when
+ *  no share can have been made). */
+export function userBlobPaths(id: string): { prefix: string; stats: string; shares: string | null } {
+  return { prefix: ownerPrefix(id).slice(0, -"runs/".length), stats: statsPath(id), shares: process.env.AUTH0_SECRET ? sharedFixOwnerPrefix(id) : null };
 }
 
 function ownedPath(id: string, pathname: string): boolean {
-  const { prefix, stats } = userBlobPaths(id);
-  return pathname.startsWith(prefix) || pathname === stats;
+  const { prefix, stats, shares } = userBlobPaths(id);
+  return pathname.startsWith(prefix) || pathname === stats || (shares !== null && pathname.startsWith(shares));
 }
 
 /** Every Blob record the account owns. */
 export async function listUserBlobs(store: Pick<BlobStore, "list">, id: string): Promise<BlobEntry[]> {
-  const { prefix, stats } = userBlobPaths(id);
+  const { prefix, stats, shares } = userBlobPaths(id);
   const out = new Map<string, BlobEntry>();
-  for (const listPrefix of [prefix, stats]) {
+  for (const listPrefix of [prefix, stats, ...(shares ? [shares] : [])]) {
     let cursor: string | undefined;
     do {
       const page = await store.list({ prefix: listPrefix, cursor, limit: 1000 });
@@ -130,13 +138,38 @@ export function localUserStats(dir: string, id: string): unknown {
   }
 }
 
-/** Delete the account's runs (sidecar, log, run directory) and counters;
- *  returns how many runs went. */
-export function deleteLocalUserData(dir: string, id: string): number {
+/** The account's shared-fix links in `fixesDir` (.fixes/<share id>.json). */
+export function localUserShares(fixesDir: string, id: string): string[] {
+  if (!existsSync(fixesDir)) return [];
+  return readdirSync(fixesDir).filter((file) => file.endsWith(".json") && sharedFixOwnedBy(id, file.slice(0, -".json".length)));
+}
+
+/** A run's PR lifecycle record (lib/pr-lifecycle.ts stateFile), relative to .dispatches, or null. */
+function lifecycleFile(prUrl: unknown): string | null {
+  const m = typeof prUrl === "string" ? /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)$/.exec(prUrl) : null;
+  return m ? join("lifecycle", `${m[1]}__${m[2]}__${m[3]}.json`) : null;
+}
+
+/** Delete the account's runs (sidecar, log, run directory, fork-CI and PR lifecycle records), counters and shared-fix
+ *  links; returns how many runs went. `fixesDir` defaults to .fixes beside `dir`, as app/api/fixes writes it. */
+export function deleteLocalUserData(dir: string, id: string, fixesDir = join(dir, "..", ".fixes")): number {
   const runs = localUserRuns(dir, id);
   for (const run of runs) {
-    for (const path of [`${run.id}.json`, `${run.id}.log`, run.id]) rmSync(join(dir, path), { recursive: true, force: true });
+    const lifecycle = lifecycleFile(run.pr_url);
+    for (const path of [`${run.id}.json`, `${run.id}.log`, run.id, join("fork-ci", `${run.id}.json`), ...(lifecycle ? [lifecycle] : [])]) {
+      rmSync(join(dir, path), { recursive: true, force: true });
+    }
   }
   rmSync(join(dir, statsPath(id)), { force: true });
+  for (const file of localUserShares(fixesDir, id)) rmSync(join(fixesDir, file), { force: true });
   return runs.length;
+}
+
+// ── Early-access request ─────────────────────────────────────────────
+
+/** The request list without the account's own: by GitHub id ("github|<id>" accounts) or by login. Pure, for
+ *  updateRequests (lib/interest.ts). Its approval goes with it: a later sign-in asks again. */
+export function withoutAccountRequests(list: InterestRequest[], id: string, login: string): InterestRequest[] {
+  const githubId = /^github\|(\d+)$/.exec(id)?.[1];
+  return list.filter((r) => !((githubId !== undefined && String(r.githubId) === githubId) || r.github.toLowerCase() === login.toLowerCase()));
 }

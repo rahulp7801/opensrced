@@ -8,7 +8,7 @@ import { list } from "@vercel/blob";
 import { exportUserRows, listUserBlobs, localUserRuns, localUserStats } from "@/lib/account-data";
 import { cloudExecution } from "@/lib/cloud-run-state";
 import { listCloudRunSummaries } from "@/lib/cloud-runs";
-import { sessionAccount } from "@/lib/require-session";
+import { signedInAccount } from "@/lib/require-session";
 import { getStatsSummary } from "@/lib/stats";
 import { optionalDb } from "@/lib/users";
 
@@ -16,7 +16,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET() {
-  const account = await sessionAccount();
+  // Signed in is enough: an account whose invite was revoked still owns its data.
+  const account = await signedInAccount();
   if (!account) return Response.json({ error: "Not authenticated" }, { status: 401 });
   try {
     const db = await optionalDb();

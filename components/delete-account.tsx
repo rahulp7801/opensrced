@@ -5,12 +5,13 @@ import { readJson, requestErrorMessage } from "@/lib/fetch-json";
 
 /** "Delete my data": typing the GitHub login arms the button; the server
  *  re-checks the session and the login (DELETE /api/me), then this follows
- *  its redirect to sign out. */
-export function DeleteAccount({ login }: { login: string }) {
+ *  its redirect to sign out. Without `login` (the invite notice, which can't
+ *  read the account) any login arms it and the server says if it's wrong. */
+export function DeleteAccount({ login }: { login?: string }) {
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const armed = typed.trim().toLowerCase() === login.toLowerCase();
+  const armed = login ? typed.trim().toLowerCase() === login.toLowerCase() : typed.trim().length > 0;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -38,7 +39,9 @@ export function DeleteAccount({ login }: { login: string }) {
         account record, onboarding answers, lessons, contributions, run records and stats from opensrcer. Then you&apos;re
         signed out. Pull requests already opened on GitHub stay on GitHub. This can&apos;t be undone.
       </p>
-      <label htmlFor="delete-confirm" className="field-label mt-4 block">Type <strong className="font-mono text-paper">{login}</strong> to confirm</label>
+      <label htmlFor="delete-confirm" className="field-label mt-4 block">
+        {login ? <>Type <strong className="font-mono text-paper">{login}</strong> to confirm</> : "Type your GitHub login to confirm"}
+      </label>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <input
           id="delete-confirm"

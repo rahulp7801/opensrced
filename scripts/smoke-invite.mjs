@@ -64,6 +64,12 @@ for (const path of ['/api/dispatches', '/api/settings/keys', '/api/activity', '/
 }
 const share = await request('/api/fixes', outsider, { method: 'POST', body: JSON.stringify({ repo: 'acme/app', fix_response: 'x', diff: '--- a/x\n+++ b/x\n' }) });
 assert.ok([401, 403].includes(share.status), `an outsider cannot create shared fixes, got ${share.status}`);
+// Their own data is still theirs (an invite can be revoked): export, and delete (here refused for a wrong login,
+// which shows it reached the route). Reading the account, like every other API, still needs the invite.
+assert.equal((await request('/api/me/export', outsider)).status, 200, 'an outsider can export their data');
+const wrongLogin = await request('/api/me', outsider, { method: 'DELETE', body: JSON.stringify({ confirm: 'someone-else' }) });
+assert.equal(wrongLogin.status, 400, `an outsider reaches "Delete my data", got ${wrongLogin.status}`);
+assert.equal((await request('/api/me', outsider)).status, 403, 'reading the account still needs the invite');
 const run = await request('/api/run/agentic', outsider, { method: 'POST', body: JSON.stringify({ repo_url: 'https://github.com/acme/app', issue_number: 1, dry_run: true }) });
 assert.equal(run.status, 403, 'an outsider cannot start runs');
 

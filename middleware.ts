@@ -181,6 +181,10 @@ function loopbackHost(req: NextRequest): boolean {
   return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
 }
 
+/** "Export my data" and "Delete my data": a signed-in account whose invite was revoked still owns its data. The routes
+ *  check the session themselves (signedInAccount); nothing else passes without the invite. */
+const OWN_DATA_ROUTES = new Set(["GET /api/me/export", "DELETE /api/me"]);
+
 function isPublic(pathname: string): boolean {
   if (inviteOnly()) {
     return PREVIEW_PUBLIC_PATHS.has(pathname) || PREVIEW_PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
@@ -379,6 +383,7 @@ export async function middleware(req: NextRequest) {
   if (pathname.startsWith("/api/harness/") && TOKEN_HEADER.test(req.headers.get("authorization") ?? "")) return authRes;
 
   const session = await auth0.getSession(req);
+  if (session?.user && OWN_DATA_ROUTES.has(`${req.method} ${pathname}`)) return authRes;
   if (session?.user) return await admitted(req, session.user.sub) ? authRes : notInvited(req, pathname, authRes);
 
   // API routes get 401 JSON; pages get redirected to login.

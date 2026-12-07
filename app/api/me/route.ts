@@ -12,7 +12,7 @@ import { deleteLocalUserData, deleteUserBlobs, deleteUserRows, withoutAccountReq
 import { updateRequests } from "@/lib/interest";
 import { cloudExecution } from "@/lib/cloud-run-state";
 import { readJsonBody } from "@/lib/request-body";
-import { authDisabled, sessionAccount } from "@/lib/require-session";
+import { authDisabled, sessionAccount, signedInAccount } from "@/lib/require-session";
 import { logoutUrl, revokeAccess } from "@/lib/revoke-access";
 import { OnboardingInputError, parseOnboarding } from "@/lib/onboarding";
 import { completeOnboarding, ensureUser, optionalDb } from "@/lib/users";
@@ -65,8 +65,9 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   // Re-check the session here: the confirmation in the page is for the
-  // person, this is the authorization.
-  const account = await sessionAccount();
+  // person, this is the authorization. Signed in is enough: an account whose
+  // invite was revoked can still delete its data.
+  const account = await signedInAccount();
   if (!account) return unauthenticated();
   const body = await readJsonBody<{ confirm?: unknown }>(req, 1_000);
   if (typeof body?.confirm !== "string" || body.confirm.trim().toLowerCase() !== account.login.toLowerCase()) {

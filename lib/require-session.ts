@@ -37,10 +37,23 @@ export type SessionAccount = { id: string; login: string; name: string | null; p
  *  is GitHub's (Auth0's nickname for the GitHub connection); local mode is
  *  one fixed account whose login is its id. */
 export async function sessionAccount(): Promise<SessionAccount | null> {
+  const account = await signedInAccount();
+  if (!account || authDisabled()) return account;
+  try {
+    return await canUse(account.id) ? account : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The signed-in account whether or not it may use the app now: only for its own data ("Export my data" and
+ *  "Delete my data"), which an account whose invite was revoked still owns. middleware.ts lets exactly those
+ *  two requests (OWN_DATA_ROUTES) through without the invite. */
+export async function signedInAccount(): Promise<SessionAccount | null> {
   if (authDisabled()) return { id: "local-dev", login: "local-dev", name: "Local workspace", picture: null };
   try {
     const user = (await auth0.getSession())?.user;
-    if (!user?.sub || !await canUse(user.sub)) return null;
+    if (!user?.sub) return null;
     const text = (value: unknown) => typeof value === "string" && value ? value : null;
     return { id: user.sub, login: text(user.nickname) ?? text(user.name) ?? user.sub, name: text(user.name), picture: text(user.picture) };
   } catch {

@@ -739,7 +739,7 @@ async function spawnDispatch(
         out.write(`[triage] model=${CLAUDE_FAST_MODEL} category=${t.category} proceed=${t.proceed} cost_usd=${triaged.costUsd ?? "n/a"} reason=${sanitizeLogValue(t.reason, 200)}\n`);
         if (!t.proceed && !opts.dryRun) throw new RunTargetError(`Refused before the full run: triage classified this issue as ${t.category.replace(/_/g, " ")} (${t.reason}). A preview (dry run) is still possible.`);
       }
-      exec = await setupExec(repoFull, id, join(DISPATCH_DIR, id), repo, profile, (line) => out.write(line));
+      exec = await setupExec(repoFull, id, join(DISPATCH_DIR, id), repo, profile, (line) => out.write(line), opts.auth0UserId);
     } catch (error) {
       out.end();
       throw error;

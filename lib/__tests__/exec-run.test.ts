@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { initBox, startExecBox, type ExecBox } from "../exec-box";
-import { detectEnv, envRecipesOn, finalizeExec, recipePlan, runSetup, setupPromptNotes, type ExecSession } from "../exec-run";
+import { dockerCreateArgs, initBox, startExecBox, type ExecBox } from "../exec-box";
+import { detectEnv, envRecipesOn, envVolumeKey, finalizeExec, recipePlan, runSetup, setupPromptNotes, type ExecSession } from "../exec-run";
 import { createServer } from "node:http";
 import type { SetupPlan } from "../contrib-profile";
 import { CI_SHIM, DEFAULT_TIMEOUTS } from "../env/recipe";
@@ -157,4 +157,15 @@ test("finalizeExec: no changes in the box is still no patch", async () => {
     server.close();
     rmSync(workDir, { recursive: true, force: true });
   }
+});
+
+test("envVolumeKey: one persistent env volume per account, so one run can't poison another account's", () => {
+  const [ada, bob] = [envVolumeKey("0123456789ab", "github|1"), envVolumeKey("0123456789ab", "github|2")];
+  assert.notEqual(ada, bob);
+  assert.equal(ada, envVolumeKey("0123456789ab", "github|1"), "stable, so the account's next run reuses it");
+  assert.match(ada, /^0123456789ab-[0-9a-f]{12}$/);
+  assert.ok(!ada.includes("github"), "the account id is not readable from docker volume ls");
+  assert.equal(envVolumeKey("0123456789ab"), "0123456789ab", "no owner (eval, warm-exec without --owner): the setup hash alone");
+  // The name docker gets is still one dockerCreateArgs accepts.
+  assert.ok(dockerCreateArgs("box", "t", undefined, `opensrcer-env-acme_app-${ada}`).includes(`opensrcer-env-acme_app-${ada}:/home/node/env`));
 });

@@ -5,6 +5,7 @@
 // silent fallback to the unverified text-diff path is the bug to avoid.
 
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -128,6 +129,14 @@ export async function prepareRepo(repoFull: string, token: string | undefined, r
   return { dir: parsed.dir, sha: parsed.sha! };
 }
 
+/** The persistent env volume's key: the setup hash, per account. The agent and the repository's code run with that
+ *  volume writable, so a run could leave something in it (a .pth file, a pytest plugin) that a later run executes:
+ *  sharing it across accounts would let one user's run fake another's "verified". The owner is hashed: volume names
+ *  are listed by `docker volume ls`. */
+export function envVolumeKey(setupHash: string, owner?: string): string {
+  return owner ? `${setupHash}-${createHash("sha256").update(owner).digest("hex").slice(0, 12)}` : setupHash;
+}
+
 /** Start the exec box for a dispatch, or return null for the text-diff path.
  *  An explicitly requested backend that fails to start fails the run; only
  *  `auto` falls back, and says so in the log. */
@@ -138,6 +147,7 @@ export async function setupExec(
   repo: PreparedRepo,
   profile: ContribProfile,
   log: (line: string) => void,
+  owner?: string,
 ): Promise<ExecSession | null> {
   const { mode, reason } = await resolveExecMode();
   log(`[exec] mode=${mode} (${reason})\n`);
@@ -152,7 +162,7 @@ export async function setupExec(
     const recipe = envRecipesOn() ? await detectEnv(repo.dir, repoFull, log) : null;
     const plan = (recipe && recipePlan(recipe)) ?? setupPlan(repo.dir, repoFull);
     const key = plan ? setupKey(repo.dir, plan) : null;
-    box = await startExecBox(mode, dispatchId, workDir, repoFull, plan?.persistent ? key ?? undefined : undefined);
+    box = await startExecBox(mode, dispatchId, workDir, repoFull, plan?.persistent && key ? envVolumeKey(key, owner) : undefined);
     const sparse = sparseDirsFor(repoFull);
     const { baseline } = await initBox(box, repo.dir, repo.sha, sparse);
     log(`[exec] box ${box.mode} up, ${repo.sha.slice(0, 12)} loaded${sparse ? ` (sparse: ${sparse.join(" ")})` : ""} as baseline ${baseline.slice(0, 12)} in ${Math.round((Date.now() - started) / 1000)}s\n`);

@@ -9,7 +9,7 @@ import { execFile, execFileSync, type ChildProcess } from "node:child_process";
 import { closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, existsSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { listAll as listSidecars, persist, read as readSidecar } from "./dispatch-store";
+import { listAll as listSidecars, patch as patchSidecar, persist, read as readSidecar } from "./dispatch-store";
 import { ghEnv } from "./child-env";
 import { findGitHubPullUrl } from "./github-pull-url";
 
@@ -145,7 +145,13 @@ export function registerDispatch(d: Dispatch, child: ChildProcess): void {
   registry.set(d.id, d);
   children.set(d.id, child);
   persist(d);
-  child.on("close", () => children.delete(d.id));
+  child.on("close", () => {
+    children.delete(d.id);
+    // The run can stay "running" after its agent exits (verification), and Windows reuses PIDs: a cancel then must
+    // not taskkill whatever process holds that number now. Forget it here and in the sidecar (read after an HMR reload).
+    delete d.pid;
+    patchSidecar(d.id, { pid: undefined });
+  });
 }
 
 // ── Issue-title cache ──────────────────────────────────────────────────

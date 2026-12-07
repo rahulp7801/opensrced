@@ -156,3 +156,13 @@ test("Rust-style paths (Type::method) are picks too, through an impl's generics;
   );
   assert.deepEqual(s7.parseAnswer("loads\ndumps\nsign"), ["loads", "dumps", "sign"], "a bare function name is still a pick");
 });
+
+test("a file's extension and a test's describe() block are not changed symbols", () => {
+  // The fix changes a json() method and a JS test; neither config.json nor describe is on target.
+  const diff = [
+    "--- a/src/app/response.py", "+++ b/src/app/response.py", "@@ -10,3 +10,3 @@ def json(self):", "-        return 1", "+        return 2",
+    "--- a/test/response.test.js", "+++ b/test/response.test.js", "@@ -1,3 +1,4 @@ describe('json', () => {", "+  it('parses', () => {});",
+  ].join("\n");
+  assert.deepEqual(gradePicks(null, diff, ["config.json", "describe", "response.json", "Response.json()"]).map((r) => r.verdict),
+    ["red_herring", "red_herring", "red_herring", "on_target"]);
+});

@@ -105,7 +105,11 @@ export function gradePicks(graph: GraphData | null, diff: string, picks: string[
   return picks.map((raw) => {
     const pick = norm(raw);
     const folderHit = graph && looksLikeFile(pick) && folderFiles(graph, pick).some((g) => files.some((f) => sameFile(f, g)));
-    if (files.some((f) => sameFile(f, pick)) || folderHit || symbols.has(pick.split(/[.:#]/).at(-1) ?? pick)) return { pick: raw, verdict: "on_target", hops: 0 };
+    // A file's extension is not a symbol: "config.json" is not the changed `json()`. A pick written
+    // as a call ("Response.json()") is a symbol even though it is file-shaped once normalised.
+    const called = /\(\)`?\s*$/.test(raw);
+    const symbolHit = (called || !looksLikeFile(pick)) && symbols.has(pick.split(/[.:#]/).at(-1) ?? pick);
+    if (files.some((f) => sameFile(f, pick)) || folderHit || symbolHit) return { pick: raw, verdict: "on_target", hops: 0 };
     const hops = graph ? Math.min(...pickNodes(graph, pick).map((id) => distances.get(id) ?? Infinity)) : Infinity;
     if (hops === 0) return { pick: raw, verdict: "on_target", hops: 0 };
     if (hops <= CLOSE_HOPS) return { pick: raw, verdict: "close", hops };

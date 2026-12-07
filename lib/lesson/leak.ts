@@ -29,6 +29,11 @@ const MIN_SYMBOL_LENGTH = 4;
 
 export type HiddenDiff = { addedLines: string[]; files: string[]; symbols: string[] };
 
+/** Names a hunk header can open with that aren't the enclosing definition: control flow, Go's `func (r *T) Name(`
+ *  receiver, and a JS test's blocks (`describe('x', () => {`, `it('works', async () => {`). */
+const NOT_ENCLOSING = new Set(["if", "for", "while", "switch", "catch", "with", "return", "func", "function", "async", "await",
+  "describe", "it", "test", "context", "suite", "beforeEach", "afterEach", "beforeAll", "afterAll", "before", "after", "expect"]);
+
 const wordCount = (text: string) => (text.match(/[\p{L}\p{N}_]+/gu) ?? []).length;
 
 /** What the hidden diff gives away: its added lines (minus lines that were
@@ -47,7 +52,7 @@ export function hiddenDiffFacts(diff: string): HiddenDiff {
     // The hunk header names the enclosing function: "@@ -1,4 +1,5 @@ def save_session(self, app):"
     const hunk = /^@@[^@]*@@\s*(.*)$/.exec(line);
     if (hunk) {
-      const enclosing = /([A-Za-z_]\w*)\s*\(/.exec(hunk[1])?.[1];
+      const enclosing = [...hunk[1].matchAll(/([A-Za-z_]\w*)\s*\(/g)].map((m) => m[1]).find((name) => !NOT_ENCLOSING.has(name));
       if (enclosing) symbols.add(enclosing);
       continue;
     }

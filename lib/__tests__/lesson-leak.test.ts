@@ -33,6 +33,17 @@ test("the diff's facts: added lines (minus pre-existing ones), files and symbols
   assert.ok(facts.addedLines.some((l) => l.startsWith("is_redirect = 300")));
   assert.ok(!facts.addedLines.includes("return"), "lines too short to mean anything are skipped");
   assert.deepEqual(hiddenDiffFacts(""), { addedLines: [], files: [], symbols: [] });
+  // The enclosing definition, not whatever call the header opens with.
+  const header = (h: string) => hiddenDiffFacts(`--- a/x
++++ b/x
+@@ -1 +1 @@ ${h}
+-a
++b
+`).symbols;
+  assert.deepEqual(header("describe('session', () => {"), []);
+  assert.deepEqual(header("it('works', async () => {"), []);
+  assert.deepEqual(header("func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {"), ["ServeHTTP"]);
+  assert.deepEqual(header("while (queue.length) {"), []);
 });
 
 test("should block: replies that quote the fix or name what is still hidden", () => {

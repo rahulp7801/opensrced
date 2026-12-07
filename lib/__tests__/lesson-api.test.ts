@@ -193,6 +193,28 @@ test("hints climb the ladder, are stored, and the pointing ones come from the hi
   assert.equal((await nextHint(post({}), id, h.deps)).status, 400);
 });
 
+test("names stay hidden until the lesson really pointed at them: no pointing hint without a key, no unlock from an ungraded step 7", async () => {
+  const h = harness({ key: "pending" });
+  const id = await newLesson(h);
+  await h.store.updateStage(id, "locate");
+  assert.equal((await nextHint(post({ step: "s7" }), id, h.deps)).status, 200, "level 0 is a question, no key needed");
+  const early = await nextHint(post({ step: "s7" }), id, h.deps);
+  assert.equal(early.status, 409);
+  assert.match((await early.json()).error, /still being prepared/);
+  assert.equal((await h.store.get(id))!.steps.s7?.hint_level, 0, "the refused hint is not spent");
+  h.setKey("verified");
+  assert.match((await (await nextHint(post({ step: "s7" }), id, h.deps)).json()).text, /src\/flask\//);
+
+  // Step 7 submitted while the key was pending: done, ungraded, so it pointed at nothing.
+  const step = (grade: object | null) => ({ step: "s7" as const, answer: "x", grade, done: true, hint_level: -1, hints_used: [], updated_at: new Date().toISOString() }) as never;
+  const other = await newLesson(h);
+  await h.store.saveStep(other, step(null));
+  await h.store.updateStage(other, "predict");
+  assert.equal(leakGate((await h.store.get(other))!).s7Done, false);
+  await h.store.saveStep(other, step({ passed: true, score: 1, feedback: "Right files." }));
+  assert.equal(leakGate((await h.store.get(other))!).s7Done, true);
+});
+
 test("teacher: replies are leak-checked before they go out, history is saved, turns are counted", async () => {
   const h = harness({ replies: ["Open sessions.py and read save_session.", "What decides whether the cookie is written on a redirect?"] });
   const id = await newLesson(h);

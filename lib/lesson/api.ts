@@ -121,7 +121,8 @@ export function leakGate(lesson: Lesson): LeakGate {
   return {
     stage: lesson.stage, revealed: Boolean(lesson.revealed_at),
     s7HintLevel: lesson.steps.s7?.hint_level ?? -1, s8HintLevel: lesson.steps.s8?.hint_level ?? -1,
-    s7Done: lesson.steps.s7?.done === true,
+    // Graded, so its feedback pointed at the files: a step 7 taken while the key was pending is done but showed nothing.
+    s7Done: lesson.steps.s7?.done === true && lesson.steps.s7.grade !== null,
   };
 }
 
@@ -346,6 +347,9 @@ export async function nextHint(req: Request, id: string, deps: LessonDeps): Prom
   if (level === null) return json({ error: "That was the last hint for this step. Ask the teacher, or give up and reveal the fix." }, 409);
   // Levels 1–3 point toward the fix, so they come from the hidden diff itself.
   const ctx = level >= 1 ? await deps.context(lesson) : null;
+  // A hint shown from no key is a generic nudge, but its level would still unlock the file and function names for
+  // the teacher (leakGate). Wait for the key instead of spending the hint.
+  if (ctx?.answerKeyStatus === "pending") return json({ error: "The next hint points at the fix, and the answer key is still being prepared. Try again in a minute." }, 409);
   const text = hintText(step, level, hintFacts(ctx?.answerKey?.diff ?? null));
   await deps.store.saveStep(lesson.id, withHint(current, level));
   return json({ step, level, text });

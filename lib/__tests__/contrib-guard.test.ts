@@ -6,7 +6,7 @@ import {
   aiBanReason, competingPrReason, discussFirstReason, orgAiBanReason, draftIssueComment, fetchRepoPolicy, maintainerAiObjection, maintainerObjectionReason, openPrsFromTimeline, prCaps, publishedInLastDay, splitOwnRunPr, type TimelineEvent,
 } from "../contrib-guard";
 import { AiPolicyFetchError } from "../ai-policy";
-import { GitHubApiError } from "../github-api";
+import { GitHubApiError, GitHubContentTooLargeError } from "../github-api";
 
 test("openPrsFromTimeline: recorded facebook/react#37837 timeline has 4 competing open PRs", () => {
   const events = JSON.parse(readFileSync(path.join(process.cwd(), "lib/__tests__/fixtures/react-37837-timeline.json"), "utf8")) as TimelineEvent[];
@@ -100,6 +100,9 @@ test("an organization-wide guide's AI ban applies to its projects (Pallets for F
   // No org guide, or one that doesn't ban: nothing to refuse.
   assert.equal(await orgAiBanReason("acme/app", undefined, async () => { throw notFound; }), null);
   assert.equal(await orgAiBanReason("acme/app", undefined, async () => "We welcome the use of AI when contributing."), null);
+  // A guide too big to read is the same on every try: skipped, so the next guide still counts.
+  const big = async (path: string) => { if (path.endsWith("/.github/contents/CONTRIBUTING.md")) throw new GitHubContentTooLargeError("too large"); if (path.endsWith("docs/CONTRIBUTING.md")) return pallets; throw notFound; };
+  assert.match((await orgAiBanReason("pallets/flask", undefined, big))!, /pallets\/\.github docs\/CONTRIBUTING\.md/);
   // A guide that couldn't be read (rate limit, network) isn't "no ban".
   for (const failure of [new GitHubApiError("GitHub denied this request or its rate limit was reached. Try again later.", 403), new Error("fetch failed")]) {
     await assert.rejects(orgAiBanReason("pallets/flask", undefined, async () => { throw failure; }), (e: unknown) => e instanceof AiPolicyFetchError && /pallets\/\.github/.test(e.message));

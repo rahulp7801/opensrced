@@ -48,6 +48,9 @@ export class GitHubApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 
+/** githubText's content is over its size limit: the same every time, unlike an outage. */
+export class GitHubContentTooLargeError extends Error {}
+
 /** HTTP status for a route to answer with after `err`: an expired GitHub session is
  *  the caller's to fix (401), a missing repo is 404, other GitHub failures are an
  *  upstream problem (502), and anything else is ours (500). */
@@ -71,7 +74,7 @@ export async function githubText(path: string, token: string | null, accept: str
       const chunk = await reader.read();
       if (chunk.done) break;
       size += chunk.value.byteLength;
-      if (size > maxBytes) throw new Error("This content is too large to load here. Open it on GitHub.");
+      if (size > maxBytes) throw new GitHubContentTooLargeError("This content is too large to load here. Open it on GitHub.");
       chunks.push(chunk.value);
     }
   } finally { await reader.cancel(); }

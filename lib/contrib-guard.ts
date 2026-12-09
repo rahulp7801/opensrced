@@ -9,7 +9,7 @@
 // GitHub; the discuss-first path hands the user a drafted comment to post
 // themselves.
 
-import { GitHubApiError, githubApi, githubGraphql, githubText } from "./github-api";
+import { GitHubApiError, GitHubContentTooLargeError, githubApi, githubGraphql, githubText } from "./github-api";
 import { AiPolicyFetchError } from "./ai-policy";
 import { classifyAiPolicy, type AiStance, type ContribProfile } from "./contrib-profile";
 import { LEVEL_CAPS, type Level } from "./record/levels";
@@ -190,7 +190,9 @@ export async function orgAiBanReason(
     let text: string;
     try { text = await fetchText(`/repos/${owner}/.github/contents/${file}`); }
     catch (error) {
-      if (error instanceof GitHubApiError && error.status === 404) continue;
+      // Missing, or too big to read (the same on every try): not a ban we can see. Anything else
+      // (rate limit, outage) may be one we can't see yet, so the caller says "try again".
+      if ((error instanceof GitHubApiError && error.status === 404) || error instanceof GitHubContentTooLargeError) continue;
       throw new AiPolicyFetchError(`${owner}/.github`, error);
     }
     const policy = classifyAiPolicy(text);

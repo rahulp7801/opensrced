@@ -4,19 +4,32 @@
 [![CodeQL](https://github.com/rahulp7801/opensrced/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/rahulp7801/opensrced/actions/workflows/codeql.yml)
 [![Release](https://img.shields.io/github/v/release/rahulp7801/opensrced?include_prereleases)](https://github.com/rahulp7801/opensrced/releases)
 
-Winner of CitrusHack 2026.
+Presented at GitHub Universe 2026. Winner of CitrusHack 2026.
 
-opensrcer helps a person turn a GitHub issue into a pull request they
-understand and can stand behind. An AI agent drafts and tests the fix in an
-isolated box. The person reviews it, explains it in their own words, and
-publishes a draft PR from their own GitHub account. Nothing is posted without
-them.
+opensrcer helps people make open-source contributions that maintainers want to
+merge. Every project has rules nobody wrote down: whether you must be assigned
+before opening a PR, what reviewers keep asking for, how big a merged PR usually
+is, whether AI help is welcome. opensrcer measures them from the project's own
+recent pull requests and puts them in your coding agent's context before it
+touches the code.
+
+It has two parts:
+
+- **The harness**, a plugin for Claude Code and an MCP server for VS Code with
+  GitHub Copilot, Codex and other agents. It gives your agent the project's
+  profile, the issues nobody has taken, a check of your draft PR before you open
+  it, and lessons that teach you an issue instead of fixing it for you.
+- **The website**, [opensrced.vercel.app](https://opensrced.vercel.app):
+  repository profiles, your account and harness tokens, lesson progress, and
+  runs, where an agent drafts and tests a fix in an isolated box and you review,
+  explain and publish it as a draft PR from your own GitHub account.
 
 The goal is better contributions, not more PRs. Maintainers already get too
 many AI-generated pull requests that ignore the project's rules, duplicate
 someone else's work, or come from authors who cannot answer a review question.
 opensrcer is built to refuse those cases and to make the human the author.
 
+[Plugin guide](harness/README.md) ·
 [Product tour](https://opensrced.vercel.app/demo) ·
 [Stage demo](https://opensrced.vercel.app/demo/stage) ·
 [Deployment guide](DEPLOYMENT.md) ·
@@ -25,29 +38,117 @@ opensrcer is built to refuse those cases and to make the human the author.
 
 ## Project status
 
-**Beta.** The production deployment has Auth0, private Blob storage and a
-worker snapshot configured, and `GET /api/health` reports `ok`. The staging
-project still lacks those. Open release gates are tracked in
-[DEPLOYMENT.md](DEPLOYMENT.md#outstanding-release-gates).
+**Early access.** Production is invite-only (`OPENSRCER_ACCESS=invite`). Anyone
+can ask for access at [/join](https://opensrced.vercel.app/join). The form
+stores a name, email and GitHub username privately (`lib/interest.ts`). Admins
+listed in `OPENSRCER_ADMIN_GITHUB_IDS` approve, decline, revoke or remove
+requests at `/admin/access` and can export them as CSV. Approving admits that
+GitHub account within about 30 seconds, with no redeploy (`lib/access-server.ts`
+`canUse`; the edge middleware asks `/api/access`). A person whose access is
+revoked can still export and delete their own data.
+
+The Claude Code plugin installs from this repository. The `opensrcer-mcp` npm
+package and the VS Code extension are not published yet; until they are, use
+the plugin or run the server from a clone ([harness/README.md](harness/README.md)).
 
 | Environment | Branch | Endpoint | Access |
 | --- | --- | --- | --- |
-| Production | `main` | [opensrced.vercel.app](https://opensrced.vercel.app) | Public pages and demo; GitHub sign-in for the app |
+| Production | `main` | [opensrced.vercel.app](https://opensrced.vercel.app) | Public landing, demo and `/join`; the app needs an invited GitHub account |
 | Staging | `staging` | [opensrced-staging.vercel.app](https://opensrced-staging.vercel.app) | Vercel authentication required |
 
 `GET /api/health` returns 200 when the server is alive. `status: degraded`
 lists the missing dependencies; it does not prove that GitHub or a model
 provider works.
 
-**Early access.** When the app is invite-only (`OPENSRCER_ACCESS=invite`),
-anyone can ask for access at `/join`. The form stores a name, email and GitHub
-username privately (`lib/interest.ts`). Admins listed in
-`OPENSRCER_ADMIN_GITHUB_IDS` approve, decline, revoke or remove requests at
-`/admin/access` and can export them as CSV. Approving admits that GitHub
-account within about 30 seconds, with no redeploy (`lib/access-server.ts`
-`canUse`; the edge middleware asks `/api/access`).
+## The harness
 
-## How a run works
+### Install
+
+In Claude Code:
+
+```
+/plugin marketplace add rahulp7801/opensrced
+/plugin install opensrcer@opensrced
+```
+
+The install asks for a token: sign in on the website, open **Account →
+Harness**, create one and paste it, then restart Claude Code. Setup for VS Code
+with Copilot, Codex, the Copilot CLI and other MCP agents is in
+[harness/README.md](harness/README.md). Ask your agent to "check my opensrcer
+setup" (`/opensrcer:setup` in Claude Code) if anything doesn't work.
+
+### Tools
+
+| Tool | What it does |
+| --- | --- |
+| `repo_profile` | The project's measured norms (below). |
+| `find_issues` | The newest open issues, sorted into free ones, ones not ready yet, ones that may already be fixed, and ones someone has taken: assigned, an open PR, a claim in the thread, or a maintainer's go-ahead to someone. |
+| `read_issue` | An issue and its newest comments with maintainers marked, the open PRs that reference it, and the repository's other open PRs. |
+| `check_pr` | The draft PR's facts (title, description, changed paths, size, tests, linked issue) against the profile, before it is opened. |
+| `lesson_start` and the other `lesson_*` tools | A lesson on an issue (below). |
+| `record_event` | A verification result, or a PR opened, merged or closed, for your stats on the website. |
+| `setup_check` | Whether the token, access, git, the code map and GitHub all work, with the fix for each problem. |
+
+The `contribute` skill tells the agent how to use them: read the profile and
+the issue first, claim or ask before working where the project expects it,
+write the failing test before the fix, keep the change about the size merged
+PRs are, disclose AI help the way the project asks, and never post, push or
+open a PR unless the person asks.
+
+### What a repository profile measures
+
+Everything comes from GitHub data; no model writes the claims
+(`lib/repo-profile.ts`). The cohort is pull requests opened 30 to 120 days
+ago. A quiet project is read further back, to 365 and then 730 days, until
+there are 20 PRs by people. From that cohort:
+
+- **Outcomes for outside contributors:** how many PRs were merged, closed or
+  left open, by type (code, tests, docs, translation); median size of merged
+  and closed PRs; how often they included tests or linked an issue; time to
+  merge; PRs that got no answer; when an outside PR was last merged.
+- **Why outside PRs were closed:** not assigned, discuss first, duplicate,
+  already in progress, out of scope, stale, AI-generated, too many PRs from one
+  account, against the guidelines, failing checks, the author withdrew, closed
+  without a word. Each reason links the PRs behind it.
+- **What reviewers ask for:** tests, a changelog entry, docs, style, typing,
+  compatibility, a rebase, a split, a benchmark, quoted with links.
+- **Maintainers and pace:** who merges and closes other people's PRs, and how
+  fast they respond.
+- **Written rules:** the contribution guide, PR template, `AGENTS.md` and
+  similar agent files, the AI policy (**ban**, **disclose**, **welcome** or
+  **unknown**), DCO sign-off, CLA, the commit trailer the project expects, and
+  where the project takes contributions if not on GitHub.
+
+Profiles are cached for 24 hours (15 minutes when the AI policy couldn't be
+read). `scripts/eval-profile.mjs` checks whether a profile describes a stable
+norm: it compares each repository's profile from three months ago with what
+happened next. In November 2026, across 16 repositories, the earlier profile's
+outside merge rate correlated with the next window's at r = 0.78 (mean error
+13 points, against 21 for predicting the all-repository average), and the most
+common close reason held in 11 of 15.
+
+### Lessons
+
+`lesson_start` turns an issue into a lesson where the agent is the teacher.
+The person works through what the project does, the task, where to look, what
+to change and how to prove it. Then the fix is revealed after they predict it,
+or they write it themselves and it is compared with a fix the agent wrote out
+of sight. Last, they explain it. A leak check keeps the hidden fix's files and
+functions out of the agent's replies until the lesson has pointed the person at
+them. In VS Code with Copilot and in Claude, the lesson is a panel in the chat
+with a code map built by [graphify](https://pypi.org/project/graphifyy/). In
+Claude Code the map opens in a pane beside the chat, coloured as the lesson
+goes.
+
+What the harness sends to the website, and what it never sends, is listed in
+[harness/README.md](harness/README.md#what-it-sends).
+
+## The website
+
+The website hosts the profiles (`/repos/<owner>/<name>`), accounts, harness
+tokens and lesson progress, and runs. A run is the original opensrcer flow.
+
+### How a run works
 
 1. **Find an issue.** Discover and Issues search public repositories and score
    issues. Issues that already have someone's open PR are flagged, and so are
@@ -226,7 +327,9 @@ from Settings.
 ## Architecture
 
 ```text
-Browser -> Next.js (Vercel) -> Auth0 / GitHub OAuth
+Agent with the harness (token) ─┐
+Browser ────────────────────────┴-> Next.js (Vercel) -> Auth0 / GitHub OAuth
+            ├─ Postgres: repository profiles, harness tokens and events, lessons, access requests
             ├─ Private Blob: runs, summaries, graphs, cancellation, follow-up state
             ├─ Agent VM (Vercel Sandbox, egress allowlist)
             │    -> Claude Code + opensrcer repository tools (MCP)
@@ -236,7 +339,7 @@ Browser -> Next.js (Vercel) -> Auth0 / GitHub OAuth
 
 Workers stop after 40 minutes. Blob leases cap concurrent runs across web
 instances (`OPENSRCER_AGENT_SLOTS`: 3, or 2 with the hosted exec VM). A
-versioned worker protocol (currently 7) refuses incompatible snapshots, and
+versioned worker protocol (currently 8) refuses incompatible snapshots, and
 cancellation markers stop late worker uploads from reviving a stopped run.
 
 Locally and in the Docker image, one Node process runs the agent CLI with the
@@ -321,6 +424,8 @@ needs a private Blob store, Sandbox access and a worker snapshot built with
 | `OPENSRCER_RUN_TESTS` | `off` | Legacy host test runner. Runs repository code as the server user; leave off and use the exec box. |
 | `OPENSRCER_ACCESS`, `OPENSRCER_INVITED_GITHUB_IDS` | open | `invite` makes the app invite-only by numeric GitHub id. |
 | `OPENSRCER_ADMIN_GITHUB_IDS` | none | Numeric GitHub ids that manage access requests at `/admin/access`. Unset, nobody can. |
+| `DATABASE_URL` | none | Postgres (Neon when hosted) or `pglite:./.pglite` locally: profiles, harness tokens and events, lessons. |
+| `OPENSRCER_INGEST_GITHUB_TOKEN` | none | Read-only GitHub token the site uses to build repository profiles. Without it, only stored profiles are served. |
 | `BLOB_READ_WRITE_TOKEN`, `OPENSRCER_WORKER_SNAPSHOT_ID` | none | Hosted storage and worker snapshot. Hosted mode is automatic on Vercel (`OPENSRCER_EXECUTION=sandbox` elsewhere). |
 
 Run-scale knobs (turns, budgets, timeouts, exec box memory and CPU) are in
@@ -335,18 +440,22 @@ npm run typecheck
 npm run lint
 npm run build:worker
 npm --prefix mcp-server test
+node --test vscode/test/core.test.js   # VS Code extension core
 npm run build
 ```
 
 CI (`.github/workflows/ci.yml`) has four jobs:
 
 - **secrets**: Gitleaks over the full Git history.
-- **check**: dependency audits, typecheck, lint, unit tests, worker build, MCP
+- **check**: dependency audits, typecheck, lint, unit tests (including the
+  harness server's), the VS Code extension's core tests, worker build, MCP
   server build/audit/tests, the real Claude CLI's restricted tool
   configuration (`smoke-worker-tools.mjs`), the production build, then against
   a running server: `smoke-production`, `smoke-session`, `smoke-browser`,
-  `smoke-beginner`, `smoke-review`, `smoke-lists`, `smoke-graph-ui`; the
-  unconfigured-Auth0 smokes; and the invite-only smoke.
+  `smoke-beginner`, `smoke-review`, `smoke-lists`, `smoke-graph-ui`,
+  `smoke-run-page` and `smoke-harness-lesson` (a whole lesson through the real
+  harness server and graphify); the unconfigured-Auth0 smokes; and the
+  invite-only smoke.
 - **graph**: installs and audits the pinned graph runtime and builds a real
   graph (`smoke-graph.mjs`).
 - **container**: builds the production image, requires a healthy boot, and runs
@@ -372,6 +481,8 @@ reverted. Nothing is pushed or posted. Results so far:
 
 - React #37795 and Flask #6093: the maintainers' tests pass on opensrcer's fix.
   Flask's tests were written by the issue reporter.
+- prettytable #549 (issue #548): verified; the maintainers' tests pass on
+  opensrcer's fix and fail without it.
 - pydantic #14041 and vLLM #58227: verified, but narrower than the maintainers'
   fix.
 
@@ -382,6 +493,9 @@ reverted. Nothing is pushed or posted. Results so far:
 | `app/` | Next.js pages and API routes (`app/api/`), including `/demo` (product tour) and `/demo/stage` (presenter demo: one pydantic/pydantic story from scan and code map to a fix of `to_pascal` in `pydantic/alias_generators.py`, its tests, review and a draft PR; the map and Explore answer are real, the issue and PR numbers are a demo scenario). |
 | `components/` | React UI: publish panel, change chat, own-words gate, scanners, tour. |
 | `lib/` | Server logic: dispatch, guards, verification, exec box, hosted workers, payment, GitHub. Tests in `lib/__tests__/`. |
+| `harness/` | The plugin and MCP server (`server.mjs`, no dependencies), its skills, the code-map pane and the lesson panel. Published to npm as `opensrcer-mcp` once released. |
+| `vscode/` | The VS Code extension: runs the harness server, keeps the token in secret storage, opens the code map beside the editor. |
+| `drizzle/`, `lib/db/` | Postgres schema and migrations. |
 | `mcp-server/` | The repository tools the agent uses (read, search, definitions, graph queries; edit and run commands with an exec box). Own package. |
 | `scripts/` | Hosted worker entry points, exec server and image, snapshot builder, smokes, eval and lifecycle scripts. |
 | `public/` | Static assets for the demos. |
@@ -399,6 +513,10 @@ reverted. Nothing is pushed or posted. Results so far:
 - A verified fix can still be narrower than what a maintainer would write
   (pydantic #14041 and vLLM #58227 above). The instructions to cover variants
   and sibling cases reduce this; they do not remove it.
+- A repository profile is only as good as the project's recent PR history: a
+  quiet project or a short window gives small counts, and the profile says how
+  many PRs each number is based on. Rules that live only in chat (Discord,
+  Slack) are not read.
 - Guards rely on text heuristics: the AI-policy and maintainer-comment phrase
   lists can miss wording they do not know.
 - The own-words check and practice review are a comprehension aid in the

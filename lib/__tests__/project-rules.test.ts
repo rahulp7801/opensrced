@@ -4,6 +4,7 @@ import { projectRules, rulesText, RULE_STATUS_LABEL, type RulesPreview } from ".
 import { buildPreview, templateHeadings, type PreviewRules } from "../pr-preview";
 import type { ContribProfile } from "../contrib-profile";
 import type { Verification } from "../verify";
+import { aiPolicyBanReason, type RepoAiPolicy } from "../ai-policy";
 
 const verified: Verification = { status: "verified", reason: "1 test command passed", plan: { setup: [], test: ["pytest"], lint: [] }, regression: "reproduced", evidence: [] };
 
@@ -111,4 +112,12 @@ test("buildPreview records the rules the panel shows", () => {
 test("templateHeadings skips HTML comments and empty input", () => {
   assert.deepEqual(templateHeadings(""), []);
   assert.deepEqual(templateHeadings("<!--\n## Hidden\n-->\n### Summary ###\ntext\n#nospace"), ["Summary"]);
+});
+
+test("AI policy row: a ban found in the project's files now overrides the run's stored stance, as the blocker does", () => {
+  const ban = aiPolicyBanReason({ stance: "banned", source: "AI_POLICY.md", evidence: "No AI PRs." } as RepoAiPolicy)!;
+  const row = projectRules(base({ blockers: [ban] })).find((r) => r.id === "ai")!;
+  assert.deepEqual([row.status, row.text, row.detail], ["blocked", "Bans AI-generated contributions: publishing is refused", 'AI_POLICY.md: "No AI PRs."']);
+  assert.equal(projectRules({ ...base({ blockers: [ban] }), profile: null }).find((r) => r.id === "ai")!.status, "blocked", "an old preview without a profile too");
+  assert.equal(projectRules(base({ blockers: ["verification failed: x"] })).find((r) => r.id === "ai")!.status, "done", "other blockers don't touch the row");
 });

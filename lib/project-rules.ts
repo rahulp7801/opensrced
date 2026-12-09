@@ -24,6 +24,8 @@ export type RulesPreview = Pick<PrPreview, "profile" | "signoff" | "executed" | 
   Partial<Pick<PrPreview, "rules" | "draft_issue_comment" | "ask_first">>;
 
 const NOT_RECORDED = "Not recorded for this run.";
+/** How both ban reasons start (lib/contrib-guard.ts aiBanReason, lib/ai-policy.ts aiPolicyBanReason). */
+const AI_BAN = "this project does not accept AI-generated contributions";
 
 /** "a", "a and b", "a, b and c". */
 function list(items: string[]): string {
@@ -74,7 +76,11 @@ export function projectRules(p: RulesPreview): RuleRow[] {
   // AI policy: a ban is a blocker (lib/contrib-guard.ts aiBanReason); otherwise disclosure.
   const ai = { id: "ai", label: "AI policy" };
   const disclosed = rules ? rules.disclosed : p.body.includes(DISCLOSURE_LINE);
-  if (!profile) rows.push({ ...ai, status: "unknown", text: NOT_RECORDED });
+  // The policy as publishing will apply it: the preview route adds a ban found in the project's files now
+  // (aiPolicyBanReason), which the run's stored profile may not have seen.
+  const liveBan = profile?.aiPolicy.stance === "ban" ? undefined : p.blockers.find((b) => b.startsWith(AI_BAN));
+  if (liveBan) rows.push({ ...ai, status: "blocked", text: "Bans AI-generated contributions: publishing is refused", detail: liveBan.slice(AI_BAN.length).replace(/^ \(|\)$/g, "") });
+  else if (!profile) rows.push({ ...ai, status: "unknown", text: NOT_RECORDED });
   else {
     const where = profile.aiPolicy.source ? `${profile.aiPolicy.source}${profile.aiPolicy.excerpt ? `: "${profile.aiPolicy.excerpt}"` : ""}` : undefined;
     const withWhere = where ? { detail: where } : {};

@@ -12,6 +12,7 @@ import { getCloudRun, indexRuns, listCloudRunSummaries } from "./cloud-runs";
 import { runPath, runPreviewPath, runPublishLockPath, runSummaryPath, cloudRunSummary, type CloudRun } from "./cloud-run-state";
 import { PUSH_EGRESS } from "./sandbox-egress";
 import { assertWorkerProtocol } from "./worker-protocol";
+import { runBranch } from "./agentic-pr";
 import { assertPublishable, assertUnderstood, followupGuards, followupPushTarget, liveGuards, PublishError, withEvidence, withWords, type PublishInput, type StoredPreview } from "./publish";
 import { HIDDEN_RUN_MESSAGE, hiddenRunLocked } from "./hidden-runs";
 import { readUnderstanding } from "./understanding-record";
@@ -129,7 +130,7 @@ export async function publishCloudRun(
   if (!followup) {
     const history = await listCloudRunSummaries(input.viewerId, 50);
     const policy = await liveGuards({ repoFull: repo, issue, token: input.token, login: input.author.login, preview: stored.preview,
-      publishedAt: history.map((r) => r.published_at), level: await capsLevelFor(input.viewerId) });
+      publishedAt: history.map((r) => r.published_at), level: await capsLevelFor(input.viewerId), runBranch: runBranch(run.id, issue, run.finding_id) });
     published = withEvidence(stored, input.approach, policy, input.profileUrl);
   }
 

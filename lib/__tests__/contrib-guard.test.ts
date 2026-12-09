@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import {
-  aiBanReason, competingPrReason, discussFirstReason, orgAiBanReason, draftIssueComment, fetchRepoPolicy, maintainerAiObjection, maintainerObjectionReason, openPrsFromTimeline, prCaps, publishedInLastDay, type TimelineEvent,
+  aiBanReason, competingPrReason, discussFirstReason, orgAiBanReason, draftIssueComment, fetchRepoPolicy, maintainerAiObjection, maintainerObjectionReason, openPrsFromTimeline, prCaps, publishedInLastDay, splitOwnRunPr, type TimelineEvent,
 } from "../contrib-guard";
 import { AiPolicyFetchError } from "../ai-policy";
 import { GitHubApiError } from "../github-api";
@@ -140,3 +140,14 @@ for (const [label, events, expected] of [
   });
 }
 test("maintainerObjectionReason: null without an objection", () => assert.equal(maintainerObjectionReason(null), null));
+
+test("splitOwnRunPr: a retried publish's own PR is neither competing nor over the cap; another run's PR still is", () => {
+  const mine = [
+    { url: "https://github.com/o/r/pull/12", branch: "opensrcer/issue-7-ae04ed000001" },
+    { url: "https://github.com/o/r/pull/9", branch: "opensrcer/issue-3-0123456789ab" },
+  ];
+  assert.deepEqual(splitOwnRunPr(mine, "opensrcer/issue-7-ae04ed000001"), { own: "https://github.com/o/r/pull/12", others: ["https://github.com/o/r/pull/9"] });
+  assert.deepEqual(splitOwnRunPr(mine, "opensrcer/issue-7-ffffffffffff"), { own: null, others: mine.map((p) => p.url) }, "another run on the same issue");
+  assert.deepEqual(splitOwnRunPr(mine, undefined), { own: null, others: mine.map((p) => p.url) });
+  assert.deepEqual(splitOwnRunPr([], "opensrcer/issue-7-ae04ed000001"), { own: null, others: [] });
+});

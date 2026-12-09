@@ -63,6 +63,12 @@ function cloneDir(owner: string, name: string): string {
  *  found in dispatch output" despite the diff being right there. */
 // Shared with the run page so the patch shown is the patch applied.
 import { extractFirstDiff } from "./diff-view";
+
+/** The branch a run's PR is pushed from: one per run, so a retry reuses it. */
+export function runBranch(dispatchId: string, issueNumber: number, findingId?: string | null): string {
+  const slug = findingId ? findingId.toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40) : `issue-${issueNumber}`;
+  return `opensrcer/${slug}-${dispatchId.slice(-12)}`;
+}
 export { extractFirstDiff };
 
 async function run(
@@ -382,10 +388,7 @@ export async function createDraftPrFromLog(args: CreatePrArgs): Promise<PrResult
 
   // 3. Worktree + branch: isolated checkout so we don't disturb the
   //    shared clone HEAD that the MCP server keeps indexing from.
-  const branchSlug = args.findingId
-    ? args.findingId.toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 40)
-    : `issue-${args.issueNumber}`;
-  const branch = `opensrcer/${branchSlug}-${args.dispatchId.slice(-12)}`;
+  const branch = runBranch(args.dispatchId, args.issueNumber, args.findingId);
   const worktreeDir = path.resolve(
     process.cwd(),
     ".dispatches",

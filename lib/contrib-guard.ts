@@ -80,11 +80,22 @@ export function competingPrReason(prs: Array<{ url: string }>): string | null {
 }
 
 /** The user's open opensrcer PRs in this repository (any issue). */
-export async function openOpensrcerPrs(repo: string, login: string, token: string, signal?: AbortSignal): Promise<string[]> {
+export async function openOpensrcerPrs(repo: string, login: string, token: string, signal?: AbortSignal): Promise<OwnPr[]> {
   // ponytail: first 100 open PRs; page through them if busy repos let duplicates slip by.
   const pulls = await githubApi<Array<{ html_url: string; head?: { ref?: string; user?: { login?: string } | null } }>>(
     `/repos/${repo}/pulls?state=open&per_page=100`, token, undefined, signal);
-  return pulls.filter((p) => p.head?.ref?.startsWith("opensrcer/") && p.head.user?.login?.toLowerCase() === login.toLowerCase()).map((p) => p.html_url);
+  return pulls.flatMap((p) => p.head?.ref?.startsWith("opensrcer/") && p.head.user?.login?.toLowerCase() === login.toLowerCase() ? [{ url: p.html_url, branch: p.head.ref }] : []);
+}
+
+export type OwnPr = { url: string; branch: string };
+
+/** A retried publish whose PR already opened (the record write failed, or the
+ *  server died after `gh pr create`) finds that PR on its own run branch. It is
+ *  this run's PR, not a competing one or one over the cap: the retry goes on
+ *  and records it. Pure; exported for tests. */
+export function splitOwnRunPr(mine: OwnPr[], runBranch: string | undefined): { own: string | null; others: string[] } {
+  const own = runBranch ? mine.find((p) => p.branch === runBranch)?.url ?? null : null;
+  return { own, others: mine.filter((p) => p.url !== own).map((p) => p.url) };
 }
 
 /** Newcomer caps: OPENSRCER_PRS_PER_REPO (default 1) and OPENSRCER_DAILY_PR_CAP

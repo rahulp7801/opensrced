@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { commitArgs, existingPrUrl, refusedPaths } from "../agentic-pr";
+import { commitArgs, existingPrUrl, refusedPaths, runBranch } from "../agentic-pr";
 import { buildPreview } from "../pr-preview";
 
 function profile(dco: boolean, aiTrailer: string | null) {
@@ -53,4 +53,9 @@ test("existingPrUrl: a retried publish whose branch already has its PR gets that
   assert.equal(existingPrUrl(`${cmd}a pull request for branch "me:opensrcer/issue-7" into branch "main" already exists:\nhttps://github.com/o/r/pull/12\n`), "https://github.com/o/r/pull/12");
   assert.equal(existingPrUrl(`${cmd}pull request create failed: GraphQL: Head sha can't be blank (createPullRequest)\n`), null, "a link in the PR body is not the PR");
   assert.equal(existingPrUrl(""), null);
+});
+
+test("runBranch: one branch per run, from the issue or the finding", () => {
+  assert.equal(runBranch("d_2026-12-05T08-32-00_ae04ed", 548), "opensrcer/issue-548-32-00_ae04ed");
+  assert.equal(runBranch("d_2026-12-05T08-32-00_ae04ed", 0, "Finding: Null Deref!"), "opensrcer/finding--null-deref--32-00_ae04ed");
 });

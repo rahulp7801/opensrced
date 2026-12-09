@@ -7,8 +7,8 @@
 
 import { join } from "node:path";
 import { appendFile } from "node:fs/promises";
-import { createDraftPrFromLog, neutralizeMentions, type PrResult } from "./agentic-pr";
-import { aiBanReason, competingPrReason, issueTimeline, orgAiBanReason, maintainerAiObjection, maintainerObjectionReason, openOpensrcerPrs, openPrsFromTimeline, prCaps, publishedInLastDay, type TimelineEvent } from "./contrib-guard";
+import { createDraftPrFromLog, neutralizeMentions, runBranch, type PrResult } from "./agentic-pr";
+import { aiBanReason, competingPrReason, issueTimeline, orgAiBanReason, maintainerAiObjection, maintainerObjectionReason, openOpensrcerPrs, openPrsFromTimeline, prCaps, publishedInLastDay, splitOwnRunPr, type TimelineEvent } from "./contrib-guard";
 import { listAll, patch, read } from "./dispatch-store";
 import { forgetFinished } from "./dispatcher";
 import { readPreview, type PrPreview } from "./pr-preview";
@@ -223,6 +223,8 @@ export async function livePolicy(repoFull: string, token: string, read: typeof r
  *  the disclosure (withEvidence). `level` sets the PR caps (capsLevelFor). */
 export async function liveGuards(opts: {
   repoFull: string; issue: number; token: string; login: string; preview: PrPreview; publishedAt: Array<string | undefined>; level?: Level;
+  /** This run's PR branch (runBranch): a PR already open from it is this run's own, from an interrupted publish. */
+  runBranch?: string;
 }): Promise<RepoAiPolicy> {
   const ban = opts.preview.profile ? aiBanReason(opts.preview.profile) : null;
   if (ban) throw new PublishError(409, `Refused: ${ban}.`);
@@ -238,22 +240,23 @@ export async function liveGuards(opts: {
     }
     if (orgBan) throw new PublishError(409, `Refused: ${orgBan}.`);
   }
+  let mine: ReturnType<typeof splitOwnRunPr>;
+  try { mine = splitOwnRunPr(await openOpensrcerPrs(opts.repoFull, opts.login, opts.token), opts.runBranch); }
+  catch { throw new PublishError(503, "Could not check your open PRs in this repository. Try again."); }
   if (opts.issue > 0) {
     let events: TimelineEvent[];
     try { events = await issueTimeline(opts.repoFull, opts.issue, opts.token); }
     catch { throw new PublishError(503, "Could not check this issue's open PRs and maintainer comments. Try again."); }
     const objection = maintainerObjectionReason(maintainerAiObjection(events));
     if (objection) throw new PublishError(409, `Refused: ${objection}.`);
-    const competing = competingPrReason(openPrsFromTimeline(events));
+    const competing = competingPrReason(openPrsFromTimeline(events).filter((pr) => pr.url !== mine.own));
     if (competing) throw new PublishError(409, `Refused: ${competing}`);
   }
   const caps = prCaps(opts.level);
-  let mine: string[];
-  try { mine = await openOpensrcerPrs(opts.repoFull, opts.login, opts.token); }
-  catch { throw new PublishError(503, "Could not check your open PRs in this repository. Try again."); }
-  if (mine.length >= caps.perRepo) throw new PublishError(429, `You already have ${mine.length} open opensrcer PR(s) in ${opts.repoFull} (limit ${caps.perRepo}): ${mine[0]}. Land or close it first.`);
+  if (mine.others.length >= caps.perRepo) throw new PublishError(429, `You already have ${mine.others.length} open opensrcer PR(s) in ${opts.repoFull} (limit ${caps.perRepo}): ${mine.others[0]}. Land or close it first.`);
   const today = publishedInLastDay(opts.publishedAt);
-  if (today >= caps.daily) throw new PublishError(429, `Daily limit reached: ${today} PR(s) published in the last 24 hours (limit ${caps.daily}).`);
+  // A retry of a PR that already opened opens no new one.
+  if (!mine.own && today >= caps.daily) throw new PublishError(429, `Daily limit reached: ${today} PR(s) published in the last 24 hours (limit ${caps.daily}).`);
   return policy;
 }
 
@@ -318,7 +321,8 @@ async function publishChecked(input: PublishInput, { record, stored: checked }: 
   const repoFull = record.repo_url.replace(/^https:\/\/github\.com\//, "");
   const issue = record.issue_number ?? 0;
   const policy = await liveGuards({ repoFull, issue, token: input.token, login: input.author.login, preview: checked.preview,
-    publishedAt: listAll(input.viewerId).map((r) => r.published_at), level: await capsLevelFor(input.viewerId) });
+    publishedAt: listAll(input.viewerId).map((r) => r.published_at), level: await capsLevelFor(input.viewerId),
+    runBranch: runBranch(input.id, issue, record.finding_id) });
   const stored = withEvidence(checked, input.approach, policy, input.profileUrl);
 
   patch(input.id, { pr_status: "pending" });

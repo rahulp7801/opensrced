@@ -21,7 +21,7 @@
 //   OPENSRCER_CLIENT        "vscode-extension" when the VS Code extension runs it (changes how sign-in is explained)
 
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
@@ -721,12 +721,15 @@ async function lessonTool(name, id, args) {
     let top;
     try { top = (await git(keyDir, ["rev-parse", "--show-toplevel"])).trim(); }
     catch { throw new ToolError(`${keyDir} is not a git worktree.`); }
-    if (resolve(top).toLowerCase() === resolve(local.dir).toLowerCase()) {
+    // Real paths: git's toplevel is one, and a symlink (macOS /tmp) mustn't make the same folder look like another.
+    const real = (p) => { try { return realpathSync.native(p); } catch { return resolve(p); } };
+    const [userDir, keyTop] = [real(local.dir), real(top)];
+    if (keyTop.toLowerCase() === userDir.toLowerCase()) {
       throw new ToolError("That is the user's own checkout. Write the hidden fix in a separate worktree (git worktree add <folder outside it>) so they don't see it before the reveal.");
     }
     // A worktree nested in their checkout is its own toplevel, but they'd see it in their editor and file tree.
-    const within = relative(resolve(local.dir), resolve(top));
-    if (!within.startsWith("..") && !isAbsolute(within)) {
+    const within = relative(userDir, keyTop);
+    if (within !== ".." && !within.startsWith(`..${sep}`) && !isAbsolute(within)) {
       throw new ToolError("That folder is inside the user's own checkout. Write the hidden fix in a worktree outside it (git worktree add <folder outside it>) so they don't see it before the reveal.");
     }
     const diff = await diffOf(top, { stage: true });

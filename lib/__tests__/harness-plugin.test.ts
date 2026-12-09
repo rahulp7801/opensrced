@@ -494,13 +494,14 @@ for (const [name, params, message] of BAD_LESSON_CALLS) {
   });
 }
 
-test("lesson_key refuses a key worktree nested inside the user's checkout, where they'd see the fix", async () => {
+// "..fix" is a folder name, not a way out of the checkout.
+for (const folder of ["hidden-fix", "..fix"]) test(`lesson_key refuses a key worktree nested inside the user's checkout (${folder}), where they'd see the fix`, async () => {
   const { dir } = fixture();
   const home = mkdtempSync(join(tmpdir(), "opensrcer-home-"));
   mkdirSync(join(home, "lessons"));
   writeFileSync(join(home, "lessons", `${LESSON_ID}.json`), JSON.stringify({ id: LESSON_ID, repo: "acme/app", dir, sha: "x" }));
-  const nested = join(dir, "hidden-fix");
-  execFileSync("git", ["-C", dir, "worktree", "add", "-q", nested]);
+  const nested = join(dir, folder);
+  execFileSync("git", ["-C", dir, "worktree", "add", "-q", "--detach", nested]);
   writeFileSync(join(nested, "app", "fill.py"), "import pandas as pd\n\ndef fill(df, value):\n    return df.fillna(value)\n");
   const child = spawn(process.execPath, [join(process.cwd(), "harness", "server.mjs")], {
     env: { ...process.env, OPENSRCER_URL: base, OPENSRCER_TOKEN: TOKEN, GITHUB_API_URL: base, OPENSRCER_HOME: home },

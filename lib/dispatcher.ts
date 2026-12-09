@@ -151,6 +151,9 @@ export function registerDispatch(d: Dispatch, child: ChildProcess): void {
     // not taskkill whatever process holds that number now. Forget it here and in the sidecar (read after an HMR reload).
     delete d.pid;
     patchSidecar(d.id, { pid: undefined });
+    // The spawner's own close handler reads a cancel request (consumeCancelRequest), unless the
+    // exit signal already said it was killed; one still here after every handler ran is dropped.
+    setImmediate(() => cancelRequested.delete(d.id));
   });
 }
 
@@ -382,10 +385,11 @@ export function cancelDispatch(
   // marked running: a finished run's PID may already belong to another process.
   if (d.status === "running" && d.pid && process.platform === "win32") {
     try {
+      // No cancel request is left behind: without the child handle (an HMR reload) the close
+      // handler that would read it belongs to the old module, so it would never be cleared.
       execFileSync("taskkill", ["/F", "/T", "/PID", String(d.pid)], {
         stdio: "pipe",
       });
-      cancelRequested.add(id);
       return { ok: true, message: `Killed pid ${d.pid} (via taskkill)` };
     } catch (e) {
       return { ok: false, message: e instanceof Error ? e.message : String(e) };

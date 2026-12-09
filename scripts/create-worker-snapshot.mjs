@@ -35,7 +35,10 @@ try {
   if (link.exitCode !== 0) throw new Error(`repository not found at /vercel/sandbox: ${(await link.stderr()).slice(-500)}`);
   async function run(cmd, args, sudo = false) {
     const result = await sandbox.runCommand({ cmd, args, sudo, cwd: '/vercel/sandbox' });
-    if (result.exitCode !== 0) throw new Error(`${cmd} failed: ${(await result.stderr()).slice(-1500)}`);
+    // Both streams: a smoke's assertion (and tsc's errors) go to stdout, and an empty reason hides why.
+    if (result.exitCode !== 0) throw new Error(`${cmd} ${args.join(' ').slice(0, 200)} failed (exit ${result.exitCode}):
+${(await result.stdout()).slice(-1500)}
+${(await result.stderr()).slice(-1500)}`);
   }
   if (overlayDir) {
     const overlay = overlayFiles(overlayDir);

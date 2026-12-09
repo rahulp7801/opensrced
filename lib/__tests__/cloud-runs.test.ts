@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { WORKER_PROTOCOL_VERSION } from "../worker-protocol";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
@@ -41,7 +42,7 @@ const fakeSandbox = {
       const entry = { params, commands: [] as Array<Record<string, unknown>> };
       creates.push(entry);
       return {
-        async readFileToBuffer() { return Buffer.from("8\n"); },
+        async readFileToBuffer() { return Buffer.from(`${WORKER_PROTOCOL_VERSION}\n`); },
         async runCommand(command: Record<string, unknown>) { entry.commands.push(command); return {}; },
         domain() { return execDomain; },
       };

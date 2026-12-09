@@ -139,3 +139,8 @@ test("mapIsMine: only the window whose folders hold the lesson (its checkout or 
   assert.equal(mapIsMine(map([app.toUpperCase()]), [app], "win32"), true, "Windows paths match whatever their case");
   assert.equal(mapIsMine(map([app.toUpperCase()]), [app], "linux"), app.toUpperCase() === app, "elsewhere case counts");
 });
+
+test("the site URL and the graph Python are machine settings: a cloned repo's .vscode/settings.json can't send the token elsewhere or pick the binary", () => {
+  const props = require("../package.json").contributes.configuration.properties;
+  for (const key of ["opensrcer.url", "opensrcer.graphPython"]) assert.equal(props[key].scope, "machine", key);
+});

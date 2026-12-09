@@ -29,11 +29,13 @@
         "opensrcer.url": {
           "type": "string",
           "default": "https://opensrced.vercel.app",
+          "scope": "machine",
           "description": "The opensrcer site the tools talk to. Leave as is unless you run your own."
         },
         "opensrcer.graphPython": {
           "type": "string",
           "default": "",
+          "scope": "machine",
           "description": "Optional: a Python with graphify installed, to draw code maps on this machine. Empty: opensrcer draws them for you."
         }
       }

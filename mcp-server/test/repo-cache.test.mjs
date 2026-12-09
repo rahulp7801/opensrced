@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -78,6 +78,42 @@ test('clones are long-path safe and go partial + sparse only for listed director
     assert.deepEqual(sparse.args.slice(sparse.args.indexOf('--') + 1), ['torch', 'test', '.github']);
     delete process.env.OPENSRCER_CLONE_SPARSE;
     assert.deepEqual(sparseDirs(), []);
+  } finally {
+    keys.forEach((key, index) => { if (previous[index] === undefined) delete process.env[key]; else process.env[key] = previous[index]; });
+    childProcess.execFile = originalExecFile;
+    syncBuiltinESMExports();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a clone this process already served is not re-cloned when its day runs out; a new process refreshes it', async t => {
+  const root = await mkdtemp(path.join(tmpdir(), 'opensrcer-mcp-ttl-'));
+  const clones = [];
+  t.mock.method(globalThis, 'fetch', async () => Response.json({}));
+  const keys = ['OPENSRCER_CACHE_DIR', 'OPENSRCER_ALLOWED_REPO', 'OPENSRCER_REPO_REF', 'OPENSRCER_CLONE_SPARSE'];
+  const previous = keys.map(key => process.env[key]);
+  const originalExecFile = childProcess.execFile;
+  childProcess.execFile = (cmd, args, options, callback) => {
+    const clone = args.includes('clone');
+    if (clone) clones.push(args.at(-1));
+    Promise.resolve(clone ? mkdir(path.join(args.at(-1), '.git'), { recursive: true }) : undefined)
+      .then(() => callback(null, '', ''), callback);
+  };
+  syncBuiltinESMExports();
+  try {
+    process.env.OPENSRCER_CACHE_DIR = root;
+    process.env.OPENSRCER_ALLOWED_REPO = 'owner/repo';
+    delete process.env.OPENSRCER_REPO_REF;
+    delete process.env.OPENSRCER_CLONE_SPARSE;
+    const run = await import('../dist/repo-cache.js?ttl-run');
+    const { dir } = await run.ensureRepo('owner/repo');
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    await utimes(path.join(dir, '.opensrcer-cloned-at'), twoDaysAgo, twoDaysAgo);
+    await run.ensureRepo('owner/repo');
+    assert.equal(clones.length, 1, 'the run keeps reading the clone it started on');
+    const next = await import('../dist/repo-cache.js?ttl-next');
+    await next.ensureRepo('owner/repo');
+    assert.equal(clones.length, 2, 'the next run gets a fresh one');
   } finally {
     keys.forEach((key, index) => { if (previous[index] === undefined) delete process.env[key]; else process.env[key] = previous[index]; });
     childProcess.execFile = originalExecFile;

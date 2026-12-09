@@ -98,6 +98,8 @@ function repoDir(r: RepoRef): string {
 }
 
 const locks = new Map<string, Promise<string>>();
+/** Clones this process has handed out. */
+const served = new Set<string>();
 const accessChecks = new Map<string, { expiresAt: number; check: Promise<void> }>();
 
 /** Cached files never confer access. Recheck using this worker's credential. */
@@ -136,7 +138,10 @@ export async function ensureRepo(repo: string): Promise<{ ref: RepoRef; dir: str
   const job = (async () => {
     const gitDir = path.join(dir, ".git");
     let needsClone = !existsSync(gitDir) || Boolean(pinnedRef() && !existsSync(path.join(dir, ".opensrcer-cloned-at")));
-    if (!needsClone) {
+    // Age only matters on a process's first use of a clone: refreshing one this
+    // run already read from would delete it under the run. A pinned clone is
+    // one commit, so it never goes stale.
+    if (!needsClone && !served.has(dir) && !pinnedRef()) {
       try {
         // Age is read from the clone stamp, NOT from .git's mtime — git
         // touches .git on every read operation, so an actively used cache
@@ -176,6 +181,7 @@ export async function ensureRepo(repo: string): Promise<{ ref: RepoRef; dir: str
   locks.set(dir, job);
   try {
     const d = await job;
+    served.add(d);
     return { ref, dir: d };
   } finally {
     locks.delete(dir);

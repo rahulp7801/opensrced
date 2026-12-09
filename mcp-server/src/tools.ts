@@ -27,6 +27,23 @@ function truncate(s: string, cap = MAX_OUTPUT): string {
   return s.slice(0, cap) + `\n\n[…truncated, ${s.length - cap} more chars]`;
 }
 
+/** git grep's matching lines. No match is no lines (git exits 1); output past
+ *  maxBuffer is cut at its last whole line and flagged `more`, not an error:
+ *  a common symbol in a big repo is still an answer. */
+export async function gitGrep(args: string[], maxBuffer: number): Promise<{ lines: string[]; more: boolean }> {
+  try {
+    const { stdout } = await execFileAsync("git", args, { timeout: 30_000, windowsHide: true, maxBuffer });
+    return { lines: stdout.split("\n").filter(Boolean), more: false };
+  } catch (err: unknown) {
+    const e = err as { code?: number | string; stdout?: string; stderr?: string };
+    if (e.code === 1 && !e.stderr) return { lines: [], more: false };
+    if (e.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
+      return { lines: String(e.stdout ?? "").split("\n").slice(0, -1).filter(Boolean), more: true };
+    }
+    throw err;
+  }
+}
+
 /** list_files — globby-ish via `git ls-files`. Respects .gitignore for free. */
 export async function listFiles(args: { repo: string; glob?: string; limit?: number }) {
   const { dir } = await ensureRepo(args.repo);
@@ -97,22 +114,14 @@ export async function grepTool(args: {
   if (args.case_insensitive) gitArgs.push("-i");
   gitArgs.push("-e", args.pattern);
   if (args.glob) gitArgs.push("--", args.glob);
-  try {
-    const { stdout } = await execFileAsync("git", gitArgs, {
-      timeout: 30_000, windowsHide: true, maxBuffer: 30 * 1024 * 1024,
-    });
-    const lines = stdout.split("\n").filter(Boolean).slice(0, max);
-    return truncate(
-      `# ${lines.length} match(es) for /${args.pattern}/\n${lines.join("\n")}`,
-    );
-  } catch (err: unknown) {
-    // git grep exits 1 when nothing matched — not an error from our POV.
-    const e = err as { code?: number; stdout?: string; stderr?: string };
-    if (e.code === 1 && !e.stderr) {
-      return `# 0 matches for /${args.pattern}/${args.glob ? ` in ${args.glob}` : ""}`;
-    }
-    throw err;
+  const found = await gitGrep(gitArgs, 30 * 1024 * 1024);
+  if (found.lines.length === 0) {
+    return `# 0 matches for /${args.pattern}/${args.glob ? ` in ${args.glob}` : ""}`;
   }
+  const lines = found.lines.slice(0, max);
+  return truncate(
+    `# ${lines.length} match(es) for /${args.pattern}/${found.more ? " (more not shown: narrow the pattern or glob)" : ""}\n${lines.join("\n")}`,
+  );
 }
 
 /** find_definition — tree-sitter index for supported languages, with a
@@ -156,18 +165,11 @@ export async function findDefinition(args: { repo: string; symbol: string }) {
   const pattern = String.raw`^\s*(?:export\s+|pub\s+|async\s+|public\s+|private\s+|protected\s+|static\s+)*${kw}\s+${escapeRe(sym)}\b`;
   let grepHits: string[] = [];
   try {
-    const { stdout } = await execFileAsync(
-      "git",
-      ["-C", dir, "grep", "-n", "-P", "-I", "--no-color", "-e", pattern],
-      { timeout: 30_000, windowsHide: true, maxBuffer: 10 * 1024 * 1024 },
-    );
-    grepHits = stdout.split("\n").filter(Boolean);
+    grepHits = (await gitGrep(["-C", dir, "grep", "-n", "-P", "-I", "--no-color", "-e", pattern], 10 * 1024 * 1024)).lines;
   } catch (err: unknown) {
-    const e = err as { code?: number; stderr?: string };
-    // exit 1 + no stderr = "no matches", which is fine. Anything else and
-    // we swallow the error when the AST index gave us hits; otherwise
-    // re-throw so the caller sees the real failure.
-    if (!(e.code === 1 && !e.stderr) && indexHits.length === 0) throw err;
+    // A real failure is swallowed when the AST index gave us hits; otherwise
+    // re-throw so the caller sees it.
+    if (indexHits.length === 0) throw err;
   }
 
   // Dedupe grep hits against index hits by file:line. If a definition is
@@ -214,36 +216,26 @@ export async function findReferences(args: {
   }
   const max = Math.min(Math.max(args.max_matches ?? 300, 1), 1500);
   const pattern = String.raw`\b${escapeRe(sym)}\b`;
-  try {
-    const { stdout } = await execFileAsync(
-      "git",
-      ["-C", dir, "grep", "-n", "-E", "-I", "--no-color", "-e", pattern],
-      { timeout: 30_000, windowsHide: true, maxBuffer: 40 * 1024 * 1024 },
-    );
-    const all = stdout.split("\n").filter(Boolean);
-    const hits = all.slice(0, max);
-    const byFile = new Map<string, number>();
-    for (const h of all) {
-      const file = h.split(":", 1)[0];
-      byFile.set(file, (byFile.get(file) ?? 0) + 1);
-    }
-    const summary = [...byFile.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 20)
-      .map(([f, n]) => `  ${n.toString().padStart(4, " ")}  ${f}`)
-      .join("\n");
-    return truncate(
-      `# ${all.length} reference(s) to '${sym}' across ${byFile.size} file(s)\n\n` +
-        `## Top files by reference count:\n${summary}\n\n` +
-        `## Hits (first ${hits.length}):\n${hits.join("\n")}`,
-    );
-  } catch (err: unknown) {
-    const e = err as { code?: number; stderr?: string };
-    if (e.code === 1 && !e.stderr) {
-      return `# 0 references to '${sym}'`;
-    }
-    throw err;
+  const found = await gitGrep(["-C", dir, "grep", "-n", "-E", "-I", "--no-color", "-e", pattern], 40 * 1024 * 1024);
+  const all = found.lines;
+  if (all.length === 0) return `# 0 references to '${sym}'`;
+  const hits = all.slice(0, max);
+  const byFile = new Map<string, number>();
+  for (const h of all) {
+    const file = h.split(":", 1)[0];
+    byFile.set(file, (byFile.get(file) ?? 0) + 1);
   }
+  const summary = [...byFile.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 20)
+    .map(([f, n]) => `  ${n.toString().padStart(4, " ")}  ${f}`)
+    .join("\n");
+  const more = found.more ? "more than " : "";
+  return truncate(
+    `# ${more}${all.length} reference(s) to '${sym}' across ${more}${byFile.size} file(s)\n\n` +
+      `## Top files by reference count:\n${summary}\n\n` +
+      `## Hits (first ${hits.length}):\n${hits.join("\n")}`,
+  );
 }
 
 /** repo_info — metadata + a shallow file-tree peek. */

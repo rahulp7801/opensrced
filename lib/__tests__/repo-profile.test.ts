@@ -419,6 +419,19 @@ test("maintainers are who merged or closed others' PRs, even when GitHub calls t
   assert.deepEqual([...team].sort(), ["alex", "maint", "member", "triager"]);
 });
 
+test("response times: a PR whose earliest comments weren't fetched isn't timed", () => {
+  const early = say("Taking a look.", MAINT, "MEMBER", hoursAfter(2));
+  const late = say("Thanks!", MAINT, "MEMBER", hoursAfter(100));
+  const prs = [
+    ...Array.from({ length: MIN_SAMPLE }, () => pr({ comments: { totalCount: 1, nodes: [early] } })),
+    // Twelve comments, the last six read: the first reply is somewhere in the six not read.
+    ...Array.from({ length: MIN_SAMPLE }, () => pr({ comments: { totalCount: 12, nodes: [late] } })),
+  ];
+  const p = summarizeProfile("acme/app", prs, new Date("2026-11-01T00:00:00Z"));
+  assert.equal(p.medianFirstResponseHours, 2);
+  assert.equal(p.responseHours?.n, MIN_SAMPLE);
+});
+
 test("the profile compares outside contributors' merged, closed and still-open PRs, leaving out bots and maintainers", () => {
   const prs = [
     ...Array.from({ length: 6 }, () => pr({ tests: true, issue: true, reviewSays: ["Please add a changelog entry."] })),

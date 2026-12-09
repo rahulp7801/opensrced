@@ -450,8 +450,11 @@ function maintainerText(pr: ProfilePr, team: Set<string>): string[] {
   ].map((text) => ownWords(text ?? "")).filter((text) => text.trim());
 }
 
-/** Hours from opening to the first maintainer review or comment, or null. */
+/** Hours from opening to the first maintainer review or comment, or null.
+ *  Null too when the PR's earliest comments weren't fetched (the query reads
+ *  the last few): the first reply may be among them, so its time is unknown. */
 function firstResponseHours(pr: ProfilePr, team: Set<string>): number | null {
+  if ((pr.comments?.totalCount ?? 0) > (pr.comments?.nodes.length ?? 0)) return null;
   const start = Date.parse(pr.createdAt);
   const times = [...(pr.reviews?.nodes ?? []), ...(pr.comments?.nodes ?? [])].filter(byTeam(team, pr))
     .map((c) => Date.parse(c.createdAt)).filter((t) => Number.isFinite(t) && t >= start);

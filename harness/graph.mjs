@@ -15,6 +15,30 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 export const GRAPHIFY_VERSION = "0.9.73";
+
+/** The path a diff header names ("--- a/x", "+++ b/x"; "/dev/null" as is). git ends a name with
+ *  spaces in a tab and quotes one with unusual characters (C escapes, octal UTF-8 bytes), so a
+ *  plain `\S+` cuts "tests/test my case.py" short and misses "tést.py". Exported for tests. */
+export function headerPath(line) {
+  const m = /^(?:\+\+\+|---) (?:"((?:[^"\\]|\\.)*)"|(.*?))\t?\r?$/.exec(String(line ?? ""));
+  if (!m) return null;
+  const raw = m[1] !== undefined ? unquoteGit(m[1]) : m[2];
+  return raw === "/dev/null" ? raw : raw.replace(/^[ab]\//, "");
+}
+
+/** The files a diff adds or changes, from its "+++" headers, in order (a deleted file has none). */
+export function diffFiles(diff) {
+  return [...String(diff ?? "").matchAll(/^\+\+\+ .*$/gm)].map((m) => headerPath(m[0])).filter((f) => f && f !== "/dev/null");
+}
+
+const C_ESCAPES = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13 };
+function unquoteGit(s) {
+  const parts = [];
+  for (const [, octal, escaped, plain] of s.matchAll(/\\([0-7]{3})|\\(.)|([^\\]+)/g)) {
+    parts.push(plain !== undefined ? Buffer.from(plain, "utf8") : Buffer.from([octal !== undefined ? parseInt(octal, 8) : C_ESCAPES[escaped] ?? escaped.charCodeAt(0)]));
+  }
+  return Buffer.concat(parts).toString("utf8");
+}
 export const GRAPHIFY_INSTALL = `pip install graphifyy==${GRAPHIFY_VERSION}`;
 const TIMEOUT_MS = 15 * 60_000;
 
@@ -131,7 +155,7 @@ export function overlayLevels(graph, picks, keyDiff) {
     }
   }
   if (keyDiff) {
-    const files = [...keyDiff.matchAll(/^\+\+\+ (?:b\/)?(\S+)/gm)].map((m) => norm(m[1]));
+    const files = diffFiles(keyDiff).map(norm);
     const symbols = new Set([...keyDiff.matchAll(/^[+-]\s*(?:def|function|fn|func|class|struct|pub\s+fn|async\s+def|const|let|var)\s+(\w+)/gm)].map((m) => m[1].toLowerCase()));
     for (const n of graph.nodes) {
       const file = norm(n.source_file || "");
@@ -499,7 +523,7 @@ function changedLines(diff) {
   for (let i = 0; i < lines.length; i++) {
     const text = lines[i];
     // A file's header is "--- a/…" right before "+++ b/…"; an added line can start "+++" too.
-    if (text.startsWith("--- ") && lines[i + 1]?.startsWith("+++ ")) { flush(); group = -1; file = /^\+\+\+ (?:b\/)?(\S+)/.exec(lines[++i])?.[1] ?? null; continue; }
+    if (text.startsWith("--- ") && lines[i + 1]?.startsWith("+++ ")) { flush(); group = -1; file = headerPath(lines[++i]); continue; }
     const h = /^@@ -(\d+)/.exec(text);
     if (h) { flush(); group = -1; old = Number(h[1]); continue; }
     if (!file || text.startsWith("diff --git")) { flush(); group = -1; continue; }
@@ -755,9 +779,10 @@ ${out.length || inn.length ? `<p class="rel">${out.length ? `uses ${out.join(" "
   };
   // A file the fix adds (often its test) isn't in a map drawn before it, nor is a changed file the map
   // doesn't cover (werkzeug's CHANGES.rst): a card of its own each, after the fix's.
-  const headers = [...String(diff ?? "").matchAll(/^--- (\S+)\n\+\+\+ (?:b\/)?(\S+)/gm)];
-  const isNew = new Set(headers.filter((m) => m[1] === "/dev/null").map((m) => m[2]));
-  const added = [...new Set(headers.map((m) => m[2]))].filter((f) => !byFile.has(f) && f !== "/dev/null");
+  const diffLines = String(diff ?? "").split(/\r?\n/);
+  const headers = diffLines.flatMap((l, i) => (l.startsWith("--- ") && diffLines[i + 1]?.startsWith("+++ ") ? [[headerPath(l), headerPath(diffLines[i + 1])]] : []));
+  const isNew = new Set(headers.filter(([from]) => from === "/dev/null").map(([, to]) => to));
+  const added = [...new Set(headers.map(([, to]) => to))].filter((f) => f && !byFile.has(f) && f !== "/dev/null");
   const addedCard = (f, i) => `<section id="${anchor(f)}" class="card changed" style="--accent:var(--fix);--i:${i}">
 ${heading(f, '<span class="tag fixtag">fix</span>')}
 <p class="rel">${isNew.has(f) ? "A new file the fix adds: the map was drawn before it existed." : "The fix changes this file too: it isn't code the map covers."}</p>

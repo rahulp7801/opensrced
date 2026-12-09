@@ -399,6 +399,17 @@ test("a lesson over stdio: graphify's map of the checkout goes up, rubrics come 
     const committed = JSON.parse(seen.at(-1)!.body).diff as string;
     assert.match(committed, /^\+\+\+ b\/app\/fill\.py$/m);
     assert.match(committed, /# theirs/);
+
+    // Measured from the checkout's own commit when the lesson started, not the map's: a map from
+    // opensrcer is upstream's latest stored one, which can be another commit, or not in this clone.
+    const file = join(home, "lessons", `${LESSON_ID}.json`);
+    const saved = JSON.parse(readFileSync(file, "utf8")) as { start: string };
+    assert.match(saved.start, /^[0-9a-f]{40}$/);
+    writeFileSync(file, JSON.stringify({ ...saved, sha: "0123456789abcdef0123456789abcdef01234567" }));
+    await request("tools/call", { name: "lesson_submit_own", arguments: { lesson: LESSON_ID } });
+    const fromStart = JSON.parse(seen.at(-1)!.body).diff as string;
+    assert.match(fromStart, /# theirs/, "a map commit that isn't in the clone changes nothing");
+    assert.match(fromStart, /new\.py/);
   } finally {
     child.kill();
   }
@@ -1035,4 +1046,29 @@ test("the map lights a folder pick's files (when it's specific) and never a data
   assert.deepEqual([...overlayLevels(graph, ["pkgs/core/src/formatDistanceToNowStrict"], "").keys()].sort(), ["fdns", "fdns_t"]);
   assert.deepEqual([...overlayLevels(graph, ["pkgs/core"], "").keys()], [], "too broad a folder lights nothing");
   assert.deepEqual([...overlayLevels(graph, ["formatDistanceToNowStrict"], "").keys()], ["fdns"], "a name matches the function, not package.json's keys");
+});
+
+// git's own headers: a name with spaces ends in a tab, a non-ASCII one is quoted with octal bytes
+// (core.quotepath on, git's default), a removed file's "+++" is /dev/null.
+test("diffFiles reads git's headers whole: spaces, non-ASCII and quoted names, and skips a removed file", async () => {
+  type Graph = { diffFiles: (d: string) => string[]; headerPath: (l: string) => string | null };
+  const { diffFiles, headerPath } = await (new Function("p", "return import(p)") as (p: string) => Promise<Graph>)(pathToFileURL(join(process.cwd(), "harness", "graph.mjs")).href);
+  const dir = mkdtempSync(join(tmpdir(), "opensrcer-headers-"));
+  const git = (...args: string[]) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.quotepath=on", ...args], { encoding: "utf8" });
+  git("init", "-q");
+  mkdirSync(join(dir, "tests"));
+  writeFileSync(join(dir, "gone.py"), "x\n");
+  git("add", "-A"); git("commit", "-qm", "base");
+  writeFileSync(join(dir, "tests", "test my case.py"), "a\n");
+  writeFileSync(join(dir, "tests", "tést.py"), "b\n");
+  rmSync(join(dir, "gone.py"));
+  git("add", "-A");
+  const diff = git("diff", "--cached", "--no-color", "HEAD");
+  assert.ok(diff.includes(String.raw`"b/tests/t\303\251st.py"`), "git quoted the non-ASCII name, as it does by default");
+  assert.deepEqual(diffFiles(diff).sort(), ["tests/test my case.py", "tests/tést.py"]);
+  // A quote in a name (not creatable on Windows, so as git prints it on POSIX).
+  assert.equal(headerPath(String.raw`+++ "b/tests/say \"hi\".py"`), 'tests/say "hi".py');
+  assert.equal(headerPath("--- /dev/null"), "/dev/null");
+  assert.equal(headerPath("@@ -1 +1 @@"), null);
+  rmSync(dir, { recursive: true, force: true });
 });

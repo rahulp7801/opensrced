@@ -28,7 +28,7 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { graphify, GraphifyError, GraphifyMissing, GRAPHIFY_INSTALL, GRAPHIFY_VERSION, lessonMapData, localGraphifyVersion, overlayLevels, withOverlay, fileMapHtml, TEST_FILE } from "./graph.mjs";
+import { graphify, GraphifyError, GraphifyMissing, GRAPHIFY_INSTALL, GRAPHIFY_VERSION, lessonMapData, localGraphifyVersion, overlayLevels, withOverlay, fileMapHtml, TEST_FILE, diffFiles } from "./graph.mjs";
 
 const VERSION = "0.3.38";
 const BASE = (process.env.OPENSRCER_URL || "https://opensrced.vercel.app").replace(/\/+$/, "");
@@ -354,12 +354,18 @@ function readme(top) {
 
 // a/ and b/ whatever the user's git config says (diff.noprefix, diff.mnemonicPrefix):
 // every `+++ b/` reader below, and the site, expect them.
-const PREFIXES = ["-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false"];
+// core.quotepath=off: a non-ASCII file name as itself, not octal escapes (diffFiles reads either).
+const PREFIXES = ["-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", "-c", "core.quotepath=off"];
 
 /** A worktree's change against `base` (its HEAD, or the commit the lesson
  *  started from, so a fix the user already committed still counts), new files included. */
-/** The commit a local lesson started from, or HEAD (an older lesson file has none). */
-const startOf = (local) => /^[0-9a-f]{7,40}$/i.test(String(local?.sha ?? "")) ? String(local.sha) : "HEAD";
+/** The commit the user's checkout was at when the lesson started: what their own change is
+ *  measured from. Not the map's commit (`sha`): a map from opensrcer is upstream's latest stored
+ *  one, which may be older than the clone, or not in it. Older lesson files have only `sha`. */
+const startOf = (local) => {
+  const start = String(local?.start ?? local?.sha ?? "");
+  return /^[0-9a-f]{7,40}$/i.test(start) ? start : "HEAD";
+};
 
 async function diffOf(dir, { stage, base = "HEAD" }) {
   if (stage) {
@@ -452,7 +458,7 @@ async function mapForPane(id) {
     const map = lessonMapData(built.graph, levels, title);
     // Every file the fix changes, not only those in the code map (a CHANGES.rst isn't a node).
     const diff = (await lessonState(id)).key?.diff ?? "";
-    const changed = [...new Set([...String(diff).matchAll(/^\+\+\+ b\/(\S+)/gm)].map((m) => m[1]))];
+    const changed = [...new Set(diffFiles(diff))];
     // The file map (file cards, the lesson highlighted): an editor tab (the VS Code extension)
     // shows it in place of the still SVG.
     const viewer = fileMapHtml(built.graph, levels, diff, title);
@@ -653,7 +659,8 @@ async function callTool(name, args) {
     }) });
     const L = created.lesson;
     mkdirSync(join(HOME, "lessons"), { recursive: true });
-    writeFileSync(lessonFile(L.id), JSON.stringify({ id: L.id, repo, dir: top, sha: built.sha }));
+    const start = (await git(top, ["rev-parse", "HEAD"])).trim();
+    writeFileSync(lessonFile(L.id), JSON.stringify({ id: L.id, repo, dir: top, sha: built.sha, start }));
     const communities = new Set(built.graph.nodes.map((n) => n.community)).size;
     const map = `Code map (graphify${built.remote ? " on opensrcer, upstream" : ""}, commit ${built.sha.slice(0, 7)}${built.cached ? ", cached" : ""}): ${built.graph.nodes.length} nodes in ${communities} communities.${sendGraph ? "" : " It is too large to send, so steps s1, s3 and s7 are graded without it."}`;
     const file = await mapForPane(L.id);
@@ -735,7 +742,7 @@ async function lessonTool(name, id, args) {
     const diff = await diffOf(top, { stage: true });
     if (!diff.trim()) throw new ToolError(`${top} has no changes against its HEAD: write the fix there first.`);
     const body = await post("key", { diff, verified: args.verified, title: String(args.title ?? "").slice(0, 300), diagnosis: String(args.diagnosis ?? "").slice(0, 4_000) });
-    const files = [...diff.matchAll(/^\+\+\+ b\/(\S+)/gm)].length;
+    const files = diffFiles(diff).length;
     return `Answer key stored (${body.lesson.answer_key}, ${files} file${files === 1 ? "" : "s"}). Keep it to yourself until lesson_reveal.\n${lessonText(body.lesson)}`;
   }
   if (name === "lesson_reveal") {
@@ -748,7 +755,7 @@ async function lessonTool(name, id, args) {
     const s = await lessonState(id);
     const file = await mapForPane(id);
     // explain-it is graded per changed file, by exact path: name them, so the agent asks about each.
-    const changed = [...new Set([...String(s.key?.diff ?? "").matchAll(/^\+\+\+ b\/(\S+)/gm)].map((m) => m[1]))];
+    const changed = [...new Set(diffFiles(s.key?.diff))];
     const explain = changed.length
       ? `The fix changes ${changed.length} file${changed.length === 1 ? "" : "s"}: ${changed.join(", ")}. Show the user the diff from your hidden worktree (git -C <worktree> diff HEAD) file by file and why its test proves it. Then ask explain-it: one sentence in their own words for each of those files, and why the test proves the fix. Send it as {"files": {"<exact path above>": "their sentence", ...}, "test": "their words"}: put each sentence under the path it's about, without rewording it; if they skip a file, ask them for that one.`
       : "Walk the user through the fix file by file and why its test proves it, then ask explain-it.";
@@ -757,10 +764,14 @@ async function lessonTool(name, id, args) {
     if (s.lesson.path === "B" && !args.give_up) {
       const local = existsSync(lessonFile(id)) ? localLesson(id) : null;
       const dir = local?.dir ?? null;
-      const theirs = dir ? [...(await diffOf(dir, { stage: false, base: startOf(local) }).catch(() => "")).matchAll(/^\+\+\+ b\/(\S+)/gm)].map((m) => m[1]) : [];
+      // A diff that couldn't be read says why; it is not "no files and no test".
+      let unread = null;
+      const theirs = dir ? diffFiles(await diffOf(dir, { stage: false, base: startOf(local) }).catch((error) => { unread = String(error?.message ?? error).split("\n")[0].slice(0, 300); return ""; })) : [];
       // yargs #2356: a working fix with no test. "Run their test" would send the agent looking for one.
       const tested = !dir || theirs.some((f) => TEST_FILE.test(f));
-      own = tested
+      own = unread
+        ? `\nFirst, their change: opensrcer couldn't read it (${unread}). Look at it yourself (git -C ${dir} diff ${startOf(local)}, or git -C ${dir} status), run their test without their fix and with it, then compare it with the key.`
+        : tested
         ? `\nFirst, their change (git -C ${dir ?? "<their checkout>"} diff${local ? ` ${startOf(local)}` : ""}): run their test without their fix and with it, and say whether it proves the fix. Then compare it with the key: what each does better, and anything theirs misses.`
         : `\nFirst, their change (git -C ${dir} diff${local ? ` ${startOf(local)}` : ""}): it changes ${theirs.join(", ") || "no files"} and no test. Say so plainly: a fix needs the test that proves it (fails without the fix, passes with it), and a PR without one is usually sent back. Show how the key's test does that, ask them to add one to their change, and run it both ways. Then compare their fix with the key: what each does better, and anything theirs misses.`;
     }

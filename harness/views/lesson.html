@@ -194,7 +194,8 @@ function stepCard(step) {
   const body = [el("h2", {}, step.title, status, required), el("p", { class: "muted", style: "margin:0" }, step.question)];
   let read;
   if (step.id === "explain-it") {
-    const files = state.key ? [...new Set([...state.key.diff.matchAll(/^\+\+\+ b\/(\S+)/gm)].map((m) => m[1]))] : [];
+    // As graph.mjs diffFiles reads them: a name with spaces ends at git's tab; a quoted one is unquoted.
+    const files = state.key ? [...new Set([...state.key.diff.matchAll(/^\+\+\+ (?:"b\/((?:[^"\\]|\\.)*)"|b\/(.*?))\t?\r?$/gm)].map((m) => m[1] !== undefined ? m[1].replace(/\\(.)/g, "$1") : m[2]))] : [];
     let saved = {};
     try { saved = JSON.parse(step.answer || "{}"); } catch { saved = {}; }
     saved = state.drafts[step.id] ?? saved;

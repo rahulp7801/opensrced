@@ -225,7 +225,7 @@ export async function handleUnderstand(req: Request, deps: UnderstandDeps, log: 
         const c = parsed.evidence && !mentionsEvidence(explanation) ? { ...parsed, evidence: false } : parsed;
         return { ...c, passed: explanationPasses(c) };
       };
-      onSuccess = (parsed) => ((parsed as { passed: boolean }).passed ? { kind: "passed", text: explanation } : null);
+      onSuccess = (parsed) => ((parsed as { passed: boolean }).passed ? { kind: "passed", text: explanation } : { kind: "failed" });
     } else if (step === "questions") {
       prompt = questionsPrompt(change);
       parse = (reply) => ({ questions: parsePracticeQuestions(reply) });

@@ -27,7 +27,9 @@ export type UnderstandingRecord = {
 export type UnderstandingEvent =
   | { kind: "passed"; text: string }
   | { kind: "practiced" }
-  | { kind: "unavailable" };
+  | { kind: "unavailable" }
+  /** The check ran and the explanation didn't pass. */
+  | { kind: "failed" };
 
 /** The explanation as the PR will carry it: newlines normalized, control
  *  characters removed, blank runs collapsed. parseAuthorWords uses the same. */
@@ -40,13 +42,17 @@ export function explanationSha(text: string): string {
 }
 
 /** The record after one event. A later pass replaces the earlier one (the
- *  newest checked text is the one to publish); a failed check changes
- *  nothing, so an earlier passing text stays publishable. */
+ *  newest checked text is the one to publish); a failed check keeps an
+ *  earlier passing text publishable. A check that ran (passed or failed)
+ *  ends an earlier outage: its fallback is for when the check can't run. */
 export function applyUnderstandingEvent(record: UnderstandingRecord | null, event: UnderstandingEvent, now = new Date()): UnderstandingRecord {
   const base: UnderstandingRecord = record ?? { version: 1, practiced: 0 };
-  if (event.kind === "passed") return { ...base, passed_sha: explanationSha(event.text), passed_at: now.toISOString(), practiced: 0 };
+  if (event.kind === "unavailable") return { ...base, unavailable_at: now.toISOString() };
   if (event.kind === "practiced") return base.passed_sha ? { ...base, practiced: Math.min(base.practiced + 1, 10) } : base;
-  return { ...base, unavailable_at: now.toISOString() };
+  const ran = { ...base };
+  delete ran.unavailable_at;
+  if (event.kind === "failed") return ran;
+  return { ...ran, passed_sha: explanationSha(event.text), passed_at: now.toISOString(), practiced: 0 };
 }
 
 function validRecord(value: unknown): value is UnderstandingRecord {

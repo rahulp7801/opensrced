@@ -108,10 +108,10 @@ test("run mode: the server's change is checked, the page's is ignored, and a pas
   assert.deepEqual(recorded, [{ runId: RUN, event: { kind: "passed", text: EXPLANATIONS.paraphrase } }]);
 });
 
-test("run mode: a failed check records nothing; feedback records practice; outages record that the check could not run", async () => {
+test("run mode: a failed check records that it ran; feedback records practice; outages record that the check could not run", async () => {
   const failing = deps([[{ text: check({ change: false }) }, { done: true }]]);
   assert.equal((await (await handleUnderstand(post({ runId: RUN, step: "check", explanation: EXPLANATIONS.paraphrase }), failing.d, failing.log)).json()).passed, false);
-  assert.deepEqual(failing.recorded, []);
+  assert.deepEqual(failing.recorded, [{ runId: RUN, event: { kind: "failed" } }]);
 
   const practice = deps([[{ text: '{"feedback":"Right.","followUp":null}' }, { done: true }]]);
   assert.equal((await handleUnderstand(post({ runId: RUN, step: "feedback", question: "Why null?", answer: "Because callers already handle null." }), practice.d, practice.log)).status, 200);

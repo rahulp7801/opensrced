@@ -21,6 +21,11 @@ test("events: a pass stores the text's hash, practice counts only after a pass, 
   for (let i = 0; i < 20; i++) many = applyUnderstandingEvent(many, { kind: "practiced" });
   assert.equal(many.practiced, 10, "bounded");
   assert.equal(applyUnderstandingEvent(passed, { kind: "unavailable" }, now).unavailable_at, now.toISOString());
+  // Once the check runs again, the outage's fallback (any long-enough text) is over; a failure keeps an earlier pass.
+  const outage = applyUnderstandingEvent(passed, { kind: "unavailable" }, now);
+  assert.deepEqual(applyUnderstandingEvent(outage, { kind: "failed" }, now), passed);
+  assert.equal(applyUnderstandingEvent(outage, { kind: "passed", text: "Later." }, now).unavailable_at, undefined);
+  assert.deepEqual(applyUnderstandingEvent(null, { kind: "failed" }, now), { version: 1, practiced: 0 });
   assert.equal(normalizeExplanation("a\u0007b\r\nc"), "ab\nc");
 });
 

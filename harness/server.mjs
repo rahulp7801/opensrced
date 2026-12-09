@@ -391,8 +391,12 @@ async function diffOf(dir, { stage, base = "HEAD" }) {
  *  else the same graphify map of the upstream repository from opensrcer
  *  (POST /api/harness/graph), so a user needs nothing but Node. There is
  *  no lesson without a map: when neither works, this throws. */
+const GRAPH_CACHE = join(HOME, "graph-cache");
+/** Where graphify(top, GRAPH_CACHE) keeps a commit's map: the fetched map and a lesson's map read the same place. */
+const graphCache = (sha) => join(GRAPH_CACHE, GRAPHIFY_VERSION, String(sha).toLowerCase());
+
 async function codeMap(top, repo) {
-  try { return { ...(await graphify(top, join(HOME, "graph-cache"))), remote: false }; }
+  try { return { ...(await graphify(top, GRAPH_CACHE)), remote: false }; }
   catch (error) {
     if (error instanceof GraphifyMissing) return remoteMap(repo);
     if (error instanceof GraphifyError) throw new ToolError(error.message);
@@ -417,7 +421,7 @@ async function remoteMap(repo) {
   const sha = String(stored.revision ?? "");
   // Cached like a local build of the same commit (graphify's output for it is the same).
   if (/^[0-9a-f]{40}$/i.test(sha)) {
-    const cache = join(HOME, "graph-cache", sha.toLowerCase());
+    const cache = graphCache(sha);
     mkdirSync(cache, { recursive: true });
     writeFileSync(join(cache, "graph.json"), JSON.stringify(stored.graph));
     writeFileSync(join(cache, "graph.html"), stored.html);
@@ -427,7 +431,7 @@ async function remoteMap(repo) {
 
 /** The lesson's map: the commit it was started on, from the cache, else built or fetched again. */
 async function lessonMap(local) {
-  const cache = local.sha ? join(HOME, "graph-cache", String(local.sha).toLowerCase()) : "";
+  const cache = local.sha ? graphCache(local.sha) : "";
   if (cache && existsSync(join(cache, "graph.json")) && existsSync(join(cache, "graph.html"))) {
     return { graph: JSON.parse(readFileSync(join(cache, "graph.json"), "utf8")), html: readFileSync(join(cache, "graph.html"), "utf8") };
   }

@@ -568,6 +568,9 @@ test("without graphify, the lesson gets graphify's map from opensrcer; when that
     assert.doesNotMatch(JSON.parse(revealed).result.content[0].text, /could not be updated|First, their change|different fix that would also work/, "path A: no change of the user's to check, and no alternative graded");
     const afterReveal = JSON.parse(readFileSync(mapPath, "utf8"));
     assert.deepEqual([afterReveal.changed, afterReveal.communities[0].level], [["app/fill.py"], "changed"], "the reveal colours the fix");
+    // The fetched map is cached where graphify keeps its own, and the reveal reads it from there.
+    assert.equal(seen.slice(before).filter((x) => x.url === "/api/harness/graph").length, 1, "the reveal's map came from the cache");
+    assert.ok(readFileSync(join(home, "graph-cache", "0.9.73", REMOTE_SHA, "graph.json"), "utf8").includes("fill()"));
 
     graphReply = "too-large";
     before = seen.length;

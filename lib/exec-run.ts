@@ -134,7 +134,12 @@ export async function prepareRepo(repoFull: string, token: string | undefined, r
  *  sharing it across accounts would let one user's run fake another's "verified". The owner is hashed: volume names
  *  are listed by `docker volume ls`. */
 export function envVolumeKey(setupHash: string, owner?: string): string {
-  return owner ? `${setupHash}-${createHash("sha256").update(owner).digest("hex").slice(0, 12)}` : setupHash;
+  return owner ? `${setupHash}-${ownerScope(owner)}` : setupHash;
+}
+
+/** An account's volume suffix: a hash, so a docker volume list doesn't show account ids. */
+export function ownerScope(owner: string): string {
+  return createHash("sha256").update(owner).digest("hex").slice(0, 12);
 }
 
 /** Start the exec box for a dispatch, or return null for the text-diff path.
@@ -162,7 +167,7 @@ export async function setupExec(
     const recipe = envRecipesOn() ? await detectEnv(repo.dir, repoFull, log) : null;
     const plan = (recipe && recipePlan(recipe)) ?? setupPlan(repo.dir, repoFull);
     const key = plan ? setupKey(repo.dir, plan) : null;
-    box = await startExecBox(mode, dispatchId, workDir, repoFull, plan?.persistent && key ? envVolumeKey(key, owner) : undefined);
+    box = await startExecBox(mode, dispatchId, workDir, repoFull, plan?.persistent && key ? envVolumeKey(key, owner) : undefined, owner ? ownerScope(owner) : undefined);
     const sparse = sparseDirsFor(repoFull);
     const { baseline } = await initBox(box, repo.dir, repo.sha, sparse);
     log(`[exec] box ${box.mode} up, ${repo.sha.slice(0, 12)} loaded${sparse ? ` (sparse: ${sparse.join(" ")})` : ""} as baseline ${baseline.slice(0, 12)} in ${Math.round((Date.now() - started) / 1000)}s\n`);

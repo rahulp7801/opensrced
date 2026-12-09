@@ -4,8 +4,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { dockerCreateArgs, initBox, startExecBox, type ExecBox } from "../exec-box";
-import { detectEnv, envRecipesOn, envVolumeKey, finalizeExec, recipePlan, runSetup, setupPromptNotes, type ExecSession } from "../exec-run";
+import { boxVolumes, dockerCreateArgs, initBox, startExecBox, type ExecBox } from "../exec-box";
+import { detectEnv, envRecipesOn, envVolumeKey, ownerScope, finalizeExec, recipePlan, runSetup, setupPromptNotes, type ExecSession } from "../exec-run";
 import { createServer } from "node:http";
 import type { SetupPlan } from "../contrib-profile";
 import { CI_SHIM, DEFAULT_TIMEOUTS } from "../env/recipe";
@@ -168,4 +168,15 @@ test("envVolumeKey: one persistent env volume per account, so one run can't pois
   assert.equal(envVolumeKey("0123456789ab"), "0123456789ab", "no owner (eval, warm-exec without --owner): the setup hash alone");
   // The name docker gets is still one dockerCreateArgs accepts.
   assert.ok(dockerCreateArgs("box", "t", undefined, `opensrcer-env-acme_app-${ada}`).includes(`opensrcer-env-acme_app-${ada}:/home/node/env`));
+});
+
+test("boxVolumes: the package cache is per account too, so a planted cache file can't reach another account's install", () => {
+  const [ada, bob] = [boxVolumes("Acme/App", undefined, ownerScope("github|1")), boxVolumes("Acme/App", undefined, ownerScope("github|2"))];
+  assert.notEqual(ada.cache, bob.cache);
+  assert.match(ada.cache!, /^opensrcer-cache-acme_app-[0-9a-f]{12}$/);
+  assert.equal(boxVolumes("Acme/App").cache, "opensrcer-cache-acme_app", "no account (eval, warm-exec): per repository");
+  assert.equal(boxVolumes("Acme/App", "k1").env, "opensrcer-env-acme_app-k1");
+  assert.deepEqual(boxVolumes(undefined, "k1", "s"), {});
+  // The names docker gets are ones dockerCreateArgs accepts.
+  assert.ok(dockerCreateArgs("box", "t", ada.cache).includes(`${ada.cache}:/home/node/.cache`));
 });

@@ -120,7 +120,20 @@ export function dockerCreateArgs(name: string, token: string, cacheVolume?: stri
 
 /** Start a box for one dispatch. `workDir` is the dispatch's scratch dir
  *  (host backend only). Throws ExecBoxError when the box cannot start. */
-export async function startExecBox(mode: Exclude<ExecMode, "off">, dispatchId: string, workDir: string, repoFull?: string, envKey?: string): Promise<ExecBox> {
+/** The docker volumes a box mounts: the package cache and the installed env, per repository
+ *  and, with `scope` (an account's hash), per account: both stay writable while the agent and
+ *  the repository's tests run, so a shared one would let one account's run plant files that
+ *  another account's install or tests pick up. Pure; exported for tests. */
+export function boxVolumes(repoFull?: string, envKey?: string, scope?: string): { cache?: string; env?: string } {
+  if (!repoFull) return {};
+  const repo = repoFull.toLowerCase().replace(/[^a-z0-9_.-]/g, "_");
+  return {
+    cache: process.env.OPENSRCER_EXEC_CACHE !== "0" ? `opensrcer-cache-${repo}${scope ? `-${scope}` : ""}` : undefined,
+    env: envKey ? `opensrcer-env-${repo}-${envKey}` : undefined,
+  };
+}
+
+export async function startExecBox(mode: Exclude<ExecMode, "off">, dispatchId: string, workDir: string, repoFull?: string, envKey?: string, scope?: string): Promise<ExecBox> {
   if (mode === "remote") {
     const url = process.env.OPENSRCER_EXEC_URL!, token = process.env.OPENSRCER_EXEC_TOKEN!;
     // The worker removes these from its own env once read, so the agent's
@@ -133,9 +146,8 @@ export async function startExecBox(mode: Exclude<ExecMode, "off">, dispatchId: s
     const env = dockerEnv();
     const docker = (args: string[], timeout = 120_000) => execFileAsync("docker", args, { env, timeout, windowsHide: true });
     try {
-      const cache = repoFull && process.env.OPENSRCER_EXEC_CACHE !== "0" ? `opensrcer-cache-${repoFull.toLowerCase().replace(/[^a-z0-9_.-]/g, "_")}` : undefined;
-      const envVolume = repoFull && envKey ? `opensrcer-env-${repoFull.toLowerCase().replace(/[^a-z0-9_.-]/g, "_")}-${envKey}` : undefined;
-      await docker(dockerCreateArgs(name, token, cache, envVolume));
+      const volumes = boxVolumes(repoFull, envKey, scope);
+      await docker(dockerCreateArgs(name, token, volumes.cache, volumes.env));
       await docker(["cp", EXEC_SERVER_SCRIPT, `${name}:${BOX_SCRIPT}`], 60_000);
       await docker(["start", name], 60_000);
     } catch (error) {

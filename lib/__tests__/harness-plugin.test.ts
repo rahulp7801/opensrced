@@ -1072,3 +1072,31 @@ test("diffFiles reads git's headers whole: spaces, non-ASCII and quoted names, a
   assert.equal(headerPath("@@ -1 +1 @@"), null);
   rmSync(dir, { recursive: true, force: true });
 });
+
+test("JSON-RPC edges: a null line is an invalid request and the server keeps going; a tool's own failure is a tool error, not a protocol error", async () => {
+  const lessonHome = mkdtempSync(join(tmpdir(), "opensrcer-home-"));
+  mkdirSync(join(lessonHome, "lessons"));
+  // A checkout that has gone away: git fails with ENOENT, which used to come back as error code "ENOENT".
+  writeFileSync(join(lessonHome, "lessons", `${LESSON_ID}.json`), JSON.stringify({ id: LESSON_ID, repo: "acme/app", dir: join(lessonHome, "gone"), start: "0123456789abcdef0123456789abcdef01234567" }));
+  const child = spawn(process.execPath, [join(process.cwd(), "harness", "server.mjs")], {
+    env: { ...process.env, OPENSRCER_URL: base, OPENSRCER_TOKEN: TOKEN, GITHUB_API_URL: base, OPENSRCER_HOME: lessonHome },
+  });
+  const replies: Array<Record<string, unknown>> = [];
+  const waiters: Array<() => void> = [];
+  createInterface({ input: child.stdout }).on("line", (line) => { replies.push(JSON.parse(line)); waiters.shift()?.(); });
+  const next = (raw: string) => new Promise<Record<string, unknown>>((resolve) => { waiters.push(() => resolve(replies.at(-1)!)); child.stdin.write(raw + "\n"); });
+  try {
+    assert.deepEqual(await next("null"), { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Invalid Request" } });
+    const listed = await next(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }));
+    assert.ok(Array.isArray((listed.result as { tools: unknown[] }).tools), "still serving after the null line");
+    const failed = await next(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "lesson_submit_own", arguments: { lesson: LESSON_ID } } }));
+    assert.equal(failed.error, undefined, "not a protocol error");
+    assert.equal((failed.result as ToolResult).isError, true);
+    assert.match((failed.result as ToolResult).content[0].text, /^lesson_submit_own failed: /);
+    const unknown = await next(JSON.stringify({ jsonrpc: "2.0", id: 3, method: "no/such" }));
+    assert.equal((unknown.error as { code: number }).code, -32601);
+  } finally {
+    child.kill();
+    rmSync(lessonHome, { recursive: true, force: true });
+  }
+});

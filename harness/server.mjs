@@ -833,7 +833,11 @@ async function handle(message) {
         return { content: [{ type: "text", text: out.text }], structuredContent: { ...out.structuredContent, message: out.text } };
       } catch (error) {
         if (error instanceof ToolError) return { content: [{ type: "text", text: error.message }], isError: true };
-        throw error;
+        // Anything else (git failing in the checkout, a file it can't read) is still the tool's
+        // failure, for the model to act on, not a protocol error: the whole error goes to stderr.
+        console.error(`[opensrcer] ${params?.name} failed:`, error);
+        const text = (error instanceof Error ? error.message : String(error)).slice(0, 1_000);
+        return { content: [{ type: "text", text: `${params?.name ?? "The tool"} failed: ${text}` }], isError: true };
       }
     default:
       if (id === undefined) return undefined; // a notification: no reply
@@ -855,10 +859,14 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
   if (!line.trim()) return;
   let message;
   try { message = JSON.parse(line); } catch { return send({ id: null, error: { code: -32700, message: "Parse error" } }); }
+  // `null`, a number or an array parses but isn't a request (and destructuring null would crash the server).
+  if (!message || typeof message !== "object" || Array.isArray(message)) return send({ id: null, error: { code: -32600, message: "Invalid Request" } });
   try {
     const out = await handle(message);
     if (message.id !== undefined && out !== undefined) send({ id: message.id, result: out });
   } catch (error) {
-    if (message.id !== undefined) send({ id: message.id, error: { code: error.code ?? -32603, message: error instanceof Error ? error.message : String(error) } });
+    // JSON-RPC codes are integers: Node's ("ENOENT") or a process exit status (128) are not one.
+    const code = Number.isInteger(error?.code) && error.code < 0 ? error.code : -32603;
+    if (message.id !== undefined) send({ id: message.id, error: { code, message: error instanceof Error ? error.message : String(error) } });
   }
 });

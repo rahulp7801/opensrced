@@ -23,7 +23,7 @@
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -723,6 +723,11 @@ async function lessonTool(name, id, args) {
     catch { throw new ToolError(`${keyDir} is not a git worktree.`); }
     if (resolve(top).toLowerCase() === resolve(local.dir).toLowerCase()) {
       throw new ToolError("That is the user's own checkout. Write the hidden fix in a separate worktree (git worktree add <folder outside it>) so they don't see it before the reveal.");
+    }
+    // A worktree nested in their checkout is its own toplevel, but they'd see it in their editor and file tree.
+    const within = relative(resolve(local.dir), resolve(top));
+    if (!within.startsWith("..") && !isAbsolute(within)) {
+      throw new ToolError("That folder is inside the user's own checkout. Write the hidden fix in a worktree outside it (git worktree add <folder outside it>) so they don't see it before the reveal.");
     }
     const diff = await diffOf(top, { stage: true });
     if (!diff.trim()) throw new ToolError(`${top} has no changes against its HEAD: write the fix there first.`);

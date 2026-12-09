@@ -494,6 +494,33 @@ for (const [name, params, message] of BAD_LESSON_CALLS) {
   });
 }
 
+test("lesson_key refuses a key worktree nested inside the user's checkout, where they'd see the fix", async () => {
+  const { dir } = fixture();
+  const home = mkdtempSync(join(tmpdir(), "opensrcer-home-"));
+  mkdirSync(join(home, "lessons"));
+  writeFileSync(join(home, "lessons", `${LESSON_ID}.json`), JSON.stringify({ id: LESSON_ID, repo: "acme/app", dir, sha: "x" }));
+  const nested = join(dir, "hidden-fix");
+  execFileSync("git", ["-C", dir, "worktree", "add", "-q", nested]);
+  writeFileSync(join(nested, "app", "fill.py"), "import pandas as pd\n\ndef fill(df, value):\n    return df.fillna(value)\n");
+  const child = spawn(process.execPath, [join(process.cwd(), "harness", "server.mjs")], {
+    env: { ...process.env, OPENSRCER_URL: base, OPENSRCER_TOKEN: TOKEN, GITHUB_API_URL: base, OPENSRCER_HOME: home },
+  });
+  const lines = createInterface({ input: child.stdout });
+  try {
+    const before = seen.length;
+    const reply = await new Promise<string>((resolve) => {
+      lines.once("line", resolve);
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "lesson_key", arguments: { lesson: LESSON_ID, key_dir: nested, verified: true } } }) + "\n");
+    });
+    const result = (JSON.parse(reply) as { result: ToolResult }).result;
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /inside the user's own checkout/);
+    assert.ok(!seen.slice(before).some((x) => x.url.endsWith("/key")), "nothing was stored");
+  } finally {
+    child.kill();
+  }
+});
+
 test("without graphify, the lesson gets graphify's map from opensrcer; when that fails too, no lesson starts", async () => {
   const { dir } = fixture();
   // A home of its own: the fixture's commit is the same in every test, so a map another test built

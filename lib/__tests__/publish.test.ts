@@ -7,7 +7,7 @@ import type { DispatchRecord } from "../dispatch-store";
 import { buildPreview, readPreview, writePreview } from "../pr-preview";
 import {
   AUTHOR_WORDS_MAX, assertPublishable, assertUnderstood, checkPublishable, CONFIRMATION, livePolicy, parseAuthorWords, policyDisclosureLine,
-  PublishError, publishDispatch, UNDERSTOOD_MESSAGE, withApproach, withAuthorWords, withEvidence, withPolicyDisclosure,
+  PublishError, publishDispatch, UNDERSTOOD_MESSAGE, withApproach, withAuthorWords, withEvidence, withPolicyDisclosure, withWords,
 } from "../publish";
 import { AiPolicyFetchError, type RepoAiPolicy } from "../ai-policy";
 import { applyUnderstandingEvent, recordUnderstanding } from "../understanding-record";
@@ -303,6 +303,18 @@ test("withPolicyDisclosure: quotes a disclosure rule once; adds a disclosure whe
   for (const stance of ["banned", "allowed", "unknown"] as const) assert.equal(withPolicyDisclosure(PR_BODY, { stance, source: null, evidence: null }), PR_BODY, stance);
   assert.equal(withPolicyDisclosure(PR_BODY, null), PR_BODY);
   assert.match(withPolicyDisclosure(PR_BODY, { ...DISCLOSE, evidence: "Ping @team <!-- x" }), /@​team &lt;!-- x/, "the quoted policy is escaped too");
+});
+
+test("a private org's PR: the author's line goes in the AI section a disclosure policy adds, and stays out without one", () => {
+  const built = buildPreview({ title: "fix", body: "Fixes #7", diff: DIFF, profile: null, verification: verified, executed: true, model: "m", provider: "Anthropic", privateOrg: false });
+  const stored = { preview: { ...built, body: "Fixes #7" }, diff: DIFF }; // disclosure turned off: no AI section
+  const words = { text: "Mine.", checked: true, practiced: false };
+  const body = withEvidence(withWords(stored, words), null, DISCLOSE).preview.body;
+  assert.match(body, /### In the author's words\n\n> Mine\.\n\n### AI assistance\n\nThis change was drafted with AI assistance \(opensrcer\)\. [^\n]+\n\nBefore publishing, the author explained this change in their own words \(checked against the diff\)\.\n\nThis project's AI policy/);
+  assert.equal(withEvidence(withWords(stored, words), null, null).preview.body, "Fixes #7\n\n### In the author's words\n\n> Mine.", "no policy: no AI note, so no line");
+  // With an AI section already there, the line is written once, by withWords.
+  const withSection = withEvidence(withWords({ preview: built, diff: DIFF }, words), null, DISCLOSE).preview.body;
+  assert.equal(withSection.split("Before publishing, the author explained").length - 1, 1);
 });
 
 test("withEvidence: returns the same object when nothing changes, a new one otherwise", () => {

@@ -80,9 +80,10 @@ export function withAuthorWords(body: string, words: AuthorWords | null): string
   const section = `### In the author's words\n\n${safe.split("\n").map((l) => (l ? `> ${l}` : ">")).join("\n")}`;
   const marker = body.lastIndexOf(AI_SECTION);
   if (marker < 0) return `${body}\n\n${section}`;
-  const line = words.practiced ? AUTHOR_LINE.practiced : words.checked ? AUTHOR_LINE.checked : AUTHOR_LINE.unchecked;
-  return `${body.slice(0, marker)}\n\n${section}\n${body.slice(marker)}\n\n${line}`;
+  return `${body.slice(0, marker)}\n\n${section}\n${body.slice(marker)}\n\n${authorLine(words)}`;
 }
+
+const authorLine = (words: AuthorWords) => (words.practiced ? AUTHOR_LINE.practiced : words.checked ? AUTHOR_LINE.checked : AUTHOR_LINE.unchecked);
 
 const AI_SECTION = "\n### AI assistance\n";
 
@@ -123,18 +124,19 @@ export function policyDisclosureLine(policy: RepoAiPolicy): string {
   return `This project's AI policy (${policy.source}) asks contributors to disclose AI use: "${safeBodyText(policy.evidence ?? "")}" The "AI assistance" section is that disclosure.`;
 }
 
-export function withPolicyDisclosure(body: string, policy: RepoAiPolicy | null | undefined): string {
+/** `author`: the author's line (withWords) for an AI section added here. */
+export function withPolicyDisclosure(body: string, policy: RepoAiPolicy | null | undefined, author?: string): string {
   if (policy?.stance !== "disclosure-required") return body;
   const line = policyDisclosureLine(policy);
   if (body.includes(line)) return body;
-  return body.includes(AI_SECTION) ? `${body}\n\n${line}` : `${body}\n\n### AI assistance\n\n${STANDARD_DISCLOSURE}\n\n${line}`;
+  return body.includes(AI_SECTION) ? `${body}\n\n${line}` : `${body}\n\n### AI assistance\n\n${STANDARD_DISCLOSURE}${author ? `\n\n${author}` : ""}\n\n${line}`;
 }
 
 /** The PR body as it will be sent: the approach bullets (when the author
  *  kept them, with their profile link when it is public) and the policy's
  *  disclosure. The preview shows the same. */
 export function withEvidence(stored: StoredPreview, approach: string[] | null | undefined, policy: RepoAiPolicy | null | undefined, profileUrl?: string | null): StoredPreview {
-  const body = withPolicyDisclosure(withApproach(stored.preview.body, approach, profileUrl), policy);
+  const body = withPolicyDisclosure(withApproach(stored.preview.body, approach, profileUrl), policy, stored.authorLine);
   return body === stored.preview.body ? stored : { ...stored, preview: { ...stored.preview, body } };
 }
 
@@ -153,7 +155,12 @@ export type PublishInput = {
   geminiKey?: string;
 };
 
-export type StoredPreview = { preview: PrPreview; diff: string };
+export type StoredPreview = {
+  preview: PrPreview; diff: string;
+  /** withWords on a body with no AI section (a private org's run): the author's line, for the
+   *  section a project policy that asks for disclosure adds at publish (withEvidence). */
+  authorLine?: string;
+};
 
 type PublishTarget = { dry_run: boolean; status: string; pr_status?: string };
 
@@ -174,7 +181,9 @@ export function assertPublishable(run: PublishTarget, confirmed: unknown, stored
 
 /** The stored preview with the author's words in its body. */
 export function withWords(stored: StoredPreview, words: AuthorWords | null): StoredPreview {
-  return words ? { ...stored, preview: { ...stored.preview, body: withAuthorWords(stored.preview.body, words) } } : stored;
+  if (!words) return stored;
+  const body = withAuthorWords(stored.preview.body, words);
+  return { ...stored, preview: { ...stored.preview, body }, ...(body.includes(AI_SECTION) ? {} : { authorLine: authorLine(words) }) };
 }
 
 export const UNDERSTOOD_MESSAGE = "Explain the change in your own words and pass the check before publishing. The explanation you publish must be the one that passed.";

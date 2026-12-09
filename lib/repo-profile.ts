@@ -1152,7 +1152,7 @@ async function lastOutsideMerge(client: GitHubClient, repo: string, canonical: s
 export async function repoProfile(db: Db, client: GitHubClient, repo: string, opts: { now?: Date; refresh?: boolean } = {}): Promise<RepoProfile> {
   const now = opts.now ?? new Date();
   const [owner, name] = splitRepo(repo);
-  const [row] = await db.select({ profile: repos.profile, profiledAt: repos.profiledAt }).from(repos)
+  const [row] = await db.select({ id: repos.id, profile: repos.profile, profiledAt: repos.profiledAt }).from(repos)
     .where(and(sql`lower(${repos.owner}) = ${owner.toLowerCase()}`, sql`lower(${repos.name}) = ${name.toLowerCase()}`)).limit(1);
   const stored = row?.profile as RepoProfile | undefined;
   // Only the AI policy: check_pr warns from it. A missing `wanted` or
@@ -1165,6 +1165,13 @@ export async function repoProfile(db: Db, client: GitHubClient, repo: string, op
   const [canonicalOwner, canonicalName] = profile.repo.split("/");
   await db.insert(repos).values({ owner: canonicalOwner, name: canonicalName, profile, profiledAt: now })
     .onConflictDoUpdate({ target: [repos.owner, repos.name], set: { profile, profiledAt: now } });
+  // A moved or renamed repo: the old name keeps a copy too, or every call
+  // under it would miss the cache and read the whole profile again.
+  if (profile.repo.toLowerCase() !== `${owner}/${name}`.toLowerCase()) {
+    if (row) await db.update(repos).set({ profile, profiledAt: now }).where(eq(repos.id, row.id));
+    else await db.insert(repos).values({ owner, name, profile, profiledAt: now })
+      .onConflictDoUpdate({ target: [repos.owner, repos.name], set: { profile, profiledAt: now } });
+  }
   return profile;
 }
 

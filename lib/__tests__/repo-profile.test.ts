@@ -1008,6 +1008,20 @@ test("the profile is stored on the repo's row and reused for a day, whatever the
   assert.equal((await storedProfile(db, "Acme", "App"))?.rules, PROFILE_RULES);
 });
 
+test("a moved repo's profile is cached under the old name too", async () => {
+  const db = connection.db;
+  const moved = { repository: { nameWithOwner: "NewOrg/Tool" } };
+  const first = client([[pr()], [], []], undefined, moved);
+  const fresh = await repoProfile(db, first.client, "oldorg/tool", { now: new Date("2026-11-03T00:00:00Z") });
+  assert.equal(fresh.repo, "NewOrg/Tool");
+  assert.ok(first.calls.length > 0);
+  const again = client([[pr(), pr()], [], []], undefined, moved);
+  const cached = await repoProfile(db, again.client, "OldOrg/tool", { now: new Date("2026-11-03T06:00:00Z") });
+  assert.equal(again.calls.length, 0, "the old name hits the cache");
+  assert.deepEqual(cached, fresh);
+  assert.equal((await storedProfile(db, "NewOrg", "Tool"))?.repo, "NewOrg/Tool");
+});
+
 test("a profile whose AI policy could not be read is read again within the hour, not kept for a day", async () => {
   const db = connection.db;
   const t0 = new Date("2026-11-05T00:00:00Z");

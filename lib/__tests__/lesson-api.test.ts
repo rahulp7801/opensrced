@@ -236,6 +236,14 @@ test("teacher: replies are leak-checked before they go out, history is saved, tu
   assert.equal((await teacherTurn(post({ message: "hi" }), id, harness({ runtime: false }).deps)).status, 404, "another store: not found");
 });
 
+test("teacher: two replies finishing together both count against the turn budget", async () => {
+  const h = harness({ replies: ["What changes on a redirect?", "Which response gets the cookie?"] });
+  const id = await newLesson(h);
+  const [a, b] = await Promise.all([teacherTurn(post({ message: "one" }), id, h.deps), teacherTurn(post({ message: "two" }), id, h.deps)]);
+  assert.deepEqual([a.status, b.status], [200, 200]);
+  assert.equal((await h.store.get(id))!.turns_used, 2);
+});
+
 test("teacher: unavailable without Copilot or a key, and stops at the turn budget", async () => {
   const none = harness({ runtime: false });
   const id = await newLesson(none);

@@ -46,6 +46,13 @@ test("create, get, update the stage and every field, and save steps", async () =
   assert.equal(Object.keys(hinted.steps).length, 1);
 });
 
+test("addTurns: concurrent additions all count; an unknown id throws", async () => {
+  const { id } = await store.create(input);
+  await Promise.all([store.addTurns(id, 1), store.addTurns(id, 2), store.addTurns(id, 1)]);
+  assert.equal((await store.get(id))!.turns_used, 4);
+  await assert.rejects(store.addTurns(missing, 1), LessonNotFoundError);
+});
+
 test("the user and repo rows are created once and shared", async () => {
   const a = await store.create(input);
   const b = await store.create({ ...input, issue_number: 2 });

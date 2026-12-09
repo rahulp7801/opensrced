@@ -75,6 +75,9 @@ export interface LessonStore {
    *  before a slow model call would undo a reveal made meanwhile.
    *  Throws LessonNotFoundError. */
   update(id: string, fields: LessonUpdate): Promise<Lesson>;
+  /** Adds `calls` to turns_used in one write, so two replies finishing
+   *  together both count. Throws LessonNotFoundError. */
+  addTurns(id: string, calls: number): Promise<Lesson>;
   /** Throws LessonNotFoundError. */
   saveStep(id: string, step: LessonStep): Promise<Lesson>;
   /** Throws LessonNotFoundError. */
@@ -124,6 +127,10 @@ export class MemoryLessonStore implements LessonStore {
 
   async update(id: string, fields: LessonUpdate): Promise<Lesson> {
     return this.mutate(id, (lesson) => ({ ...lesson, ...fields }));
+  }
+
+  async addTurns(id: string, calls: number): Promise<Lesson> {
+    return this.mutate(id, (lesson) => ({ ...lesson, turns_used: lesson.turns_used + calls }));
   }
 
   async saveStep(id: string, step: LessonStep): Promise<Lesson> {

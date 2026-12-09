@@ -301,7 +301,7 @@ export async function submitStep(req: Request, id: string, stepParam: string, de
       }
       calls = result.calls;
       if (!result.grade) {
-        await deps.store.update(lesson.id, { turns_used: lesson.turns_used + calls });
+        await deps.store.addTurns(lesson.id, calls);
         return json({ error: "The grader did not return a usable answer. Please retry." }, 502);
       }
       grade = result.grade;
@@ -325,7 +325,8 @@ export async function submitStep(req: Request, id: string, stepParam: string, de
   };
   const withStep = await deps.store.saveStep(lesson.id, saved);
   const stage = advance(withStep.stage, withStep.mode, withStep.path, withStep.steps);
-  const updated = await deps.store.updateStage(lesson.id, stage, { answer_key: ctx.answerKeyStatus, turns_used: lesson.turns_used + calls });
+  if (calls) await deps.store.addTurns(lesson.id, calls);
+  const updated = await deps.store.updateStage(lesson.id, stage, { answer_key: ctx.answerKeyStatus });
   if (updated.stage === "done" && lesson.stage !== "done") await deps.finished?.(updated);
   const mark = passedMark(step, answer, grade, ctx);
   if (mark) await deps.mapped?.(updated, mark);
@@ -406,10 +407,10 @@ async function teacherExchange(lesson: Lesson, message: string, step: StepId | n
   const at = new Date().toISOString();
   await deps.store.appendMessage(lesson.id, { role: "user", content: message, step, at });
   await deps.store.appendMessage(lesson.id, { role: "teacher", content: reply.text, step, at });
-  await deps.store.update(lesson.id, { turns_used: lesson.turns_used + reply.calls });
+  const counted = await deps.store.addTurns(lesson.id, reply.calls);
   const asked = askedMark(ctx.graph, message);
   if (asked) await deps.mapped?.(lesson, asked);
-  return { text: reply.text, turnsLeft: budgetState(runtime.provider, lesson.turns_used + reply.calls).left };
+  return { text: reply.text, turnsLeft: budgetState(runtime.provider, counted.turns_used).left };
 }
 
 // ── The IDE's teacher: POST /api/lessons/<id>/ask and /suggest ─────────────
@@ -498,7 +499,7 @@ export async function draftClaim(req: Request, id: string, deps: LessonDeps): Pr
   catch (error) {
     return json({ error: error instanceof Error ? error.message : "The draft could not be written." }, 502);
   }
-  await deps.store.update(lesson.id, { turns_used: lesson.turns_used + 1 });
+  await deps.store.addTurns(lesson.id, 1);
   let draft: string;
   try { draft = finishClaimDraft(text); }
   catch (error) {

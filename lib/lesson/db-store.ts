@@ -7,6 +7,7 @@
 // the routes and /api/understand already accept (`l_…`).
 
 import { desc, eq, sql } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { getDb, type Db } from "../db/client";
 import { lessonMessages, lessons, lessonSteps, repos, users } from "../db/schema";
 import { parseRunTarget } from "../run-target";
@@ -116,7 +117,11 @@ export class DbLessonStore implements LessonStore {
     return this.write(id, {}, fields);
   }
 
-  private async write(id: string, set: Partial<typeof lessons.$inferInsert>, fields: LessonUpdate): Promise<Lesson> {
+  async addTurns(id: string, calls: number): Promise<Lesson> {
+    return this.write(id, { turnsUsed: sql`${lessons.turnsUsed} + ${calls}` }, {});
+  }
+
+  private async write(id: string, set: PgUpdateSetSource<typeof lessons>, fields: LessonUpdate): Promise<Lesson> {
     const key = rowKey(id);
     if (!key) throw new LessonNotFoundError(id);
     if (fields.answer_key !== undefined) set.answerKeyStatus = fields.answer_key === "pending" ? null : fields.answer_key;

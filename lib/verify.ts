@@ -217,7 +217,9 @@ const passed = (e: CommandEvidence) => e.exit_code === 0 && !e.timed_out;
 // Output that means a run broke before any test ran: it says nothing about the bug.
 const BROKE_BEFORE_TESTS = [
   /ImportError while loading conftest/, /^E\s+(ModuleNotFoundError|ImportError)\b/m, /\bERROR collecting\b/, /\berrors? during collection\b/,
-  /\bno tests ran\b/i, /Test suite failed to run/, /Cannot find module ['"]/, /\[build failed\]/, /^error(\[E\d+\])?: could not compile/m, /\bSyntaxError\b/,
+  /\bno tests ran\b/i, /Test suite failed to run/, /Cannot find module ['"]/, /\[build failed\]/, /^error(\[E\d+\])?: could not compile/m,
+  // An uncaught one starts its line (Node, Python); a test asserting on SyntaxError only names it.
+  /^SyntaxError\b/m,
 ];
 
 /** A failed fail-before run that never got to the tests: pytest's exit codes 2-5

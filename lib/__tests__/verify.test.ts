@@ -120,6 +120,12 @@ test("brokeBeforeTests: a run that never reached the tests is not a reproduction
     ["node math.test.js", 1, "AssertionError [ERR_ASSERTION]: 0 == 4", false],
     ["npx jest src/a.test.ts", 1, "FAIL src/a.test.ts\n  ✕ adds (3 ms)\n  Expected: 4\n  Received: 0", false],
     ["make test", 4, "1 failed", false],
+    // A test about SyntaxError that fails is a real failure; a file that won't parse is not.
+    ["python -m pytest tests/test_parse.py", 1, "E       Failed: DID NOT RAISE <class 'SyntaxError'>\nFAILED tests/test_parse.py::test_rejects - Failed: DID NOT RAISE\n1 failed in 0.03s", false],
+    ["node parse.test.js", 1, "AssertionError [ERR_ASSERTION]: Missing expected exception (SyntaxError).", false],
+    ["npx jest src/parse.test.ts", 1, "FAIL src/parse.test.ts\n  ✕ rejects bad input\n    expect(received).toThrow(expected)\n    Expected constructor: SyntaxError", false],
+    ["node math.test.js", 1, "/w/math.js:3\n  return a +\n\nSyntaxError: Unexpected end of input\n    at wrapSafe (node:internal/modules/cjs/loader:1)", true],
+    ["python tests/test_x.py", 1, "  File \"/w/x.py\", line 3\n    def f(:\n          ^\nSyntaxError: invalid syntax", true],
   ];
   for (const [command, code, output, expected] of cases) assert.equal(brokeBeforeTests(command, code, output), expected, `${command} exit ${code}`);
 });

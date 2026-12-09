@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createServer, type Server } from "node:http";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -1098,5 +1098,29 @@ test("JSON-RPC edges: a null line is an invalid request and the server keeps goi
   } finally {
     child.kill();
     rmSync(lessonHome, { recursive: true, force: true });
+  }
+});
+
+test("a README that is a symlink is not uploaded: a cloned repo could point it at ~/.ssh/id_rsa", { skip: graphifyMissing }, async (t) => {
+  const { dir } = fixture();
+  const secret = join(mkdtempSync(join(tmpdir(), "opensrcer-secret-")), "id_rsa");
+  writeFileSync(secret, "PRIVATE KEY\n");
+  rmSync(join(dir, "README.md"));
+  try {
+    symlinkSync(secret, join(dir, "README.md"));
+  } catch (error) {
+    // Windows without developer mode can't make one.
+    if ((error as NodeJS.ErrnoException).code === "EPERM") return t.skip("no symlink permission");
+    throw error;
+  }
+  const { child, request } = start(TOKEN);
+  try {
+    await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "claude-code", version: "1" } });
+    const started = await request("tools/call", { name: "lesson_start", arguments: { repo: "acme/app", issue: 12, dir } });
+    assert.equal((started.result as ToolResult).isError, undefined, text(started));
+    const post = seen.findLast((x) => x.method === "POST" && x.url === "/api/harness/lessons");
+    assert.equal(JSON.parse(post!.body).readme, "");
+  } finally {
+    child.kill();
   }
 });

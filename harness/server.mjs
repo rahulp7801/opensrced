@@ -347,9 +347,10 @@ const MAINTAINER_ROLES = ["OWNER", "MEMBER", "COLLABORATOR"];
 // The site also counts who merges the repo's PRs (a private org member shows as CONTRIBUTOR); an older site sends no flag.
 const isMaintainer = (c) => c.maintainer ?? MAINTAINER_ROLES.includes(c.association);
 
+// The README goes to the site, so only a regular file: a cloned repo's README can be a symlink to ~/.ssh/id_rsa.
 function readme(top) {
-  const name = readdirSync(top).find((f) => /^readme(\.(md|rst|txt|markdown))?$/i.test(f));
-  return name ? readFileSync(join(top, name), "utf8").slice(0, 200_000) : "";
+  const entry = readdirSync(top, { withFileTypes: true }).find((f) => f.isFile() && /^readme(\.(md|rst|txt|markdown))?$/i.test(f.name));
+  return entry ? readFileSync(join(top, entry.name), "utf8").slice(0, 200_000) : "";
 }
 
 // a/ and b/ whatever the user's git config says (diff.noprefix, diff.mnemonicPrefix):

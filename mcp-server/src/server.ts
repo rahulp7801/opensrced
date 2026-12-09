@@ -37,6 +37,9 @@ import {
 delete process.env.ANTHROPIC_API_KEY;
 // Exec box capability, when the dispatcher started one (see exec-tools.ts).
 const exec = takeExecConfig();
+// With a box, these tools still search the clone the run started from, not the
+// box's copy: say so, so the agent doesn't trust a search that misses its own edit.
+const asCloned = exec ? " Sees the repository as cloned, not your edits: for those, use run_command (`git grep`, `git ls-files --others`)." : "";
 // Clones of untrusted repos must not let a committed .lfsconfig make git-lfs
 // call an arbitrary URL during checkout (see lib/child-env.ts).
 process.env.GIT_LFS_SKIP_SMUDGE = "1";
@@ -69,7 +72,7 @@ function errorResult(e: unknown) {
 
 server.tool(
   "list_files",
-  "List tracked files in the repo (honors .gitignore). Optional glob filter.",
+  "List tracked files in the repo (honors .gitignore). Optional glob filter." + asCloned,
   {
     repo: repoArg,
     glob: z.string().optional().describe("Git pathspec, e.g. '*.py' or 'src/**'."),
@@ -166,7 +169,7 @@ if (exec) {
 
 server.tool(
   "grep",
-  "Regex-search the repo (git grep, .gitignore-aware, skips binaries). Returns file:line:match.",
+  "Regex-search the repo (git grep, .gitignore-aware, skips binaries). Returns file:line:match." + asCloned,
   {
     repo: repoArg,
     pattern: z.string().describe("POSIX-extended regex."),
@@ -185,7 +188,7 @@ server.tool(
 
 server.tool(
   "find_definition",
-  "Heuristic definition lookup for a symbol (catches def/class/fn/func/struct/etc. prefixes across common languages). Use grep if this misses.",
+  "Heuristic definition lookup for a symbol (catches def/class/fn/func/struct/etc. prefixes across common languages). Use grep if this misses." + asCloned,
   {
     repo: repoArg,
     symbol: z.string().describe("Symbol name, e.g. 'parse_config'."),
@@ -201,7 +204,7 @@ server.tool(
 
 server.tool(
   "find_references",
-  "Every line mentioning the symbol as a whole word. Returns a per-file count summary plus raw hits.",
+  "Every line mentioning the symbol as a whole word. Returns a per-file count summary plus raw hits." + asCloned,
   {
     repo: repoArg,
     symbol: z.string(),

@@ -160,6 +160,16 @@ test("host box: the setup install gets OPENSRCER_EXEC_SETUP_MS", async () => {
   }, { OPENSRCER_EXEC_SETUP_MS: "4321" });
 });
 
+test("host box: a multi-line edit copied from /read applies to a CRLF file, in its line endings", async () => {
+  await withHostBox(async (box) => {
+    await boxRequest(box, "POST", "/write", { path: "win.txt", content: "one\r\ntwo\r\nthree\r\n" });
+    const read = await boxRequest<{ lines: string[] }>(box, "POST", "/read", { path: "win.txt" });
+    await boxRequest(box, "POST", "/edit", { path: "win.txt", old_string: read.lines.slice(0, 2).join("\n"), new_string: "uno\ndos" });
+    assert.deepEqual((await boxRequest<{ lines: string[] }>(box, "POST", "/read", { path: "win.txt" })).lines, ["uno", "dos", "three", ""]);
+    assert.equal((await runInBox(box, "tr -cd '\\r' < win.txt | wc -c")).output.trim(), "3", "every line still ends in CRLF");
+  });
+});
+
 test("host box: /run answers 200 at once and streams until the result, so long commands outlive idle timeouts", async () => {
   await withHostBox(async (box) => {
     const http = await import("node:http");

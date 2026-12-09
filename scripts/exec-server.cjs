@@ -253,10 +253,17 @@ const handlers = {
     const abs = contained(body.path);
     let text;
     try { text = fs.readFileSync(abs, 'utf8'); } catch { throw new HttpError(404, `no such file: ${body.path}`); }
-    const count = text.split(body.old_string).length - 1;
+    let oldString = body.old_string, newString = body.new_string;
+    // /read drops the \r of CRLF lines, so a multi-line old_string copied from it has bare
+    // \n: match it, and write the replacement, in the file's own line endings.
+    if (!text.includes(oldString) && text.includes('\r\n')) {
+      oldString = oldString.replace(/\r?\n/g, '\r\n');
+      newString = newString.replace(/\r?\n/g, '\r\n');
+    }
+    const count = text.split(oldString).length - 1;
     if (count === 0) throw new HttpError(400, 'old_string not found; read the file again and copy the text exactly');
     if (count > 1 && body.replace_all !== true) throw new HttpError(400, `old_string occurs ${count} times; add surrounding context or pass replace_all`);
-    fs.writeFileSync(abs, text.split(body.old_string).join(body.new_string));
+    fs.writeFileSync(abs, text.split(oldString).join(newString));
     return { ok: true, path: body.path, replacements: body.replace_all === true ? count : 1 };
   },
 

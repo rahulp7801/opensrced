@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { generateKeyPairSync } from "node:crypto";
-import { clearInstallationToken, getInstallationToken, installationFetch, mintInstallationToken } from "../crucible/github-app";
+import { createHmac, generateKeyPairSync } from "node:crypto";
+import { clearInstallationToken, getInstallationToken, installationFetch, mintInstallationToken, verifyWebhookSignature } from "../crucible/github-app";
 import { gitAuthArgs, redactGitCredentials } from "../git-auth";
 
 const privateKey = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }).toString();
@@ -116,4 +116,17 @@ test("git failures cannot print encoded authentication headers", () => {
   assert.equal(error.includes(Buffer.from("x-access-token:test-installation-value").toString("base64")), false);
   assert.match(error, /permission denied/);
   assert.match(error, /\[redacted\]/);
+});
+
+test("webhook signature: the HMAC passes; a wrong, missing or non-ASCII one is refused without throwing", (t) => {
+  const previous = process.env.GITHUB_APP_WEBHOOK_SECRET;
+  process.env.GITHUB_APP_WEBHOOK_SECRET = "s3cret-s3cret-s3";
+  t.after(() => { if (previous === undefined) delete process.env.GITHUB_APP_WEBHOOK_SECRET; else process.env.GITHUB_APP_WEBHOOK_SECRET = previous; });
+  const good = "sha256=" + createHmac("sha256", "s3cret-s3cret-s3").update("{}").digest("hex");
+  assert.equal(verifyWebhookSignature("{}", good), true);
+  for (const bad of [null, "", "sha256=" + "0".repeat(64), "sha256=" + "é".repeat(64), good.slice(0, -1) + "é"]) {
+    assert.equal(verifyWebhookSignature("{}", bad), false, String(bad));
+  }
+  delete process.env.GITHUB_APP_WEBHOOK_SECRET;
+  assert.equal(verifyWebhookSignature("{}", good), false, "no secret, no pass");
 });

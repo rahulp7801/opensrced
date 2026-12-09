@@ -6,24 +6,12 @@
 //
 // Signature verification is required — treat any failure as 401.
 
-import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { deleteByInstallationId } from "@/lib/crucible/orgs";
-import { clearInstallationToken } from "@/lib/crucible/github-app";
+import { clearInstallationToken, verifyWebhookSignature } from "@/lib/crucible/github-app";
 import { readTextBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
-
-function verifySignature(body: string, signature: string | null): boolean {
-  const secret = process.env.GITHUB_APP_WEBHOOK_SECRET;
-  if (!secret || !signature) return false;
-  const digest =
-    "sha256=" +
-    crypto.createHmac("sha256", secret).update(body).digest("hex");
-  // timingSafeEqual requires equal lengths; guard first.
-  if (digest.length !== signature.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(digest), Buffer.from(signature));
-}
 
 export async function POST(req: NextRequest) {
   const body = await readTextBody(req);
@@ -31,7 +19,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "invalid webhook body" }, { status: 400 });
   }
   const signature = req.headers.get("x-hub-signature-256");
-  if (!verifySignature(body, signature)) {
+  if (!verifyWebhookSignature(body, signature)) {
     return NextResponse.json({ error: "bad signature" }, { status: 401 });
   }
 

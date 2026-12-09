@@ -122,3 +122,15 @@ export async function installationFetch(installationId: number, url: string, ini
   githubUrl(url);
   return authenticatedFetch(url, await getInstallationToken(installationId), init);
 }
+
+/** Whether `signature` (X-Hub-Signature-256) is the HMAC of `body` under
+ *  GITHUB_APP_WEBHOOK_SECRET. Compares bytes, not characters: a non-ASCII
+ *  header has as many characters as the digest but more bytes, and
+ *  timingSafeEqual throws on buffers of different lengths. */
+export function verifyWebhookSignature(body: string, signature: string | null): boolean {
+  const secret = process.env.GITHUB_APP_WEBHOOK_SECRET;
+  if (!secret || !signature) return false;
+  const digest = Buffer.from("sha256=" + crypto.createHmac("sha256", secret).update(body).digest("hex"));
+  const given = Buffer.from(signature);
+  return given.length === digest.length && crypto.timingSafeEqual(digest, given);
+}

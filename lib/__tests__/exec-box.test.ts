@@ -153,6 +153,13 @@ test("host box: commands running at once can't overdraw the budget; what a comma
   }, { OPENSRCER_EXEC_TOTAL_MS: "3000" });
 });
 
+test("host box: the setup install gets OPENSRCER_EXEC_SETUP_MS", async () => {
+  await withHostBox(async (box) => {
+    const run = await runInBox(box, "echo setup", undefined, false, true) as Awaited<ReturnType<typeof runInBox>> & { timeout_ms: number };
+    assert.equal(run.timeout_ms, 4321);
+  }, { OPENSRCER_EXEC_SETUP_MS: "4321" });
+});
+
 test("host box: /run answers 200 at once and streams until the result, so long commands outlive idle timeouts", async () => {
   await withHostBox(async (box) => {
     const http = await import("node:http");

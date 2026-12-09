@@ -182,6 +182,7 @@ async function startHostBox(token: string, workDir: string): Promise<ExecBox> {
     EXEC_TOKEN: token, EXEC_ROOT: root, EXEC_HOST: "127.0.0.1", EXEC_PORT: "0",
     EXEC_CMD_TIMEOUT_MS: String(limits.cmdTimeoutMs), EXEC_TOTAL_MS: String(limits.totalMs),
     EXEC_OUTPUT_BYTES: String(limits.outputBytes), EXEC_MAX_LIFETIME_MS: String(limits.maxLifetimeMs),
+    EXEC_SETUP_MS: String(limits.setupMs),
   });
   for (const key of ["APPDATA", "LOCALAPPDATA"]) delete env[key];
   const child = spawn(process.execPath, [EXEC_SERVER_SCRIPT], { env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });

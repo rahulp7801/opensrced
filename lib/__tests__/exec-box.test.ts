@@ -143,6 +143,16 @@ test("host box: the total command budget is enforced", async () => {
   }, { OPENSRCER_EXEC_TOTAL_MS: "1500" });
 });
 
+test("host box: commands running at once can't overdraw the budget; what a command didn't use is given back", async () => {
+  await withHostBox(async (box) => {
+    const both = await Promise.allSettled([runInBox(box, "sleep 2"), runInBox(box, "sleep 2")]);
+    assert.deepEqual(both.map((r) => r.status).sort(), ["fulfilled", "rejected"], "the second waits on the first's reservation");
+    assert.match(String((both.find((r) => r.status === "rejected") as PromiseRejectedResult).reason), /total command time/);
+    const after = await runInBox(box, "echo left");
+    assert.equal(after.exit_code, 0, "about a second of the budget is left");
+  }, { OPENSRCER_EXEC_TOTAL_MS: "3000" });
+});
+
 test("host box: /run answers 200 at once and streams until the result, so long commands outlive idle timeouts", async () => {
   await withHostBox(async (box) => {
     const http = await import("node:http");

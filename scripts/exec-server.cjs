@@ -277,8 +277,11 @@ const handlers = {
     if (remaining <= 0) throw new HttpError(429, `the box's total command time (${Math.round(TOTAL_MS / 1000)}s) is used up`);
     const asked = Number.isSafeInteger(body.timeout_ms) && body.timeout_ms > 0 ? body.timeout_ms : cap;
     const timeout = Math.min(asked, cap, remaining);
+    // The agent's command reserves its whole timeout up front and is charged what it
+    // really took when it ends: commands running at once can't overdraw the budget.
+    if (!verify) usedMs += timeout;
     return new Streamed(runShell(body.command, timeout).then((result) => {
-      if (!verify) usedMs += result.duration_ms;
+      if (!verify) usedMs += result.duration_ms - timeout;
       return { ...result, timeout_ms: timeout, budget_left_ms: Math.max(0, TOTAL_MS - usedMs) };
     }));
   },

@@ -339,7 +339,7 @@ Browser ────────────────────────
 
 Workers stop after 40 minutes. Blob leases cap concurrent runs across web
 instances (`OPENSRCER_AGENT_SLOTS`: 3, or 2 with the hosted exec VM). A
-versioned worker protocol (currently 8) refuses incompatible snapshots, and
+versioned worker protocol (currently 9) refuses incompatible snapshots, and
 cancellation markers stop late worker uploads from reviving a stopped run.
 
 Locally and in the Docker image, one Node process runs the agent CLI with the

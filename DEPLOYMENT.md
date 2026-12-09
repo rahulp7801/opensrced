@@ -166,7 +166,7 @@ opt-in fallback (Settings → How runs are paid for). See `lib/run-payment.ts`.
   Claude Code's own `claude auth login` (the app forwards the terminal's bytes
   untouched); the login lives only in that VM and is discarded with it;
   opensrcer never reads or stores it. Off by default; it needs a worker
-  snapshot built from this release (protocol 8) and Anthropic's Commercial
+  snapshot built from this release or later (protocol 8 or later) and Anthropic's Commercial
   Terms. ChatGPT plans are not offered hosted (OpenAI requires approval for
   remotely hosted apps).
 - Subscription runs are capped by `--max-turns` (`OPENSRCER_AGENTIC_MAX_TURNS`,

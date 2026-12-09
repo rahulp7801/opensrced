@@ -161,6 +161,21 @@ test("steps: a grader's feedback that names the fix is replaced before it is ret
   assert.match(h.logs.join(" "), /grader feedback replaced/);
 });
 
+test("steps: before the reveal the browser isn't told whether the s8 plan differs from the hidden fix", async () => {
+  const h = harness({ replies: ['{"cause":true,"change":true,"proof":true,"alternative":true,"feedback":"That would work: the cookie gets written for redirects."}'] });
+  const id = await newLesson(h);
+  await h.store.updateStage(id, "predict");
+  const res = await (await submitStep(post({ answer: "The cookie is skipped for redirect responses because the save step only checks whether the session changed; I would also write it for 3xx and test a login redirect." }), id, "s8", h.deps)).json();
+  const s8 = (lesson: { steps: Array<{ id: string; grade: { detail?: Record<string, unknown> } | null }> }) => lesson.steps.find((s) => s.id === "s8")!.grade!.detail!;
+  assert.deepEqual(res.step.grade.detail, { cause: true, change: true, proof: true });
+  assert.deepEqual(s8(res.lesson), { cause: true, change: true, proof: true });
+  assert.deepEqual(s8((await (await getLesson(id, h.deps)).json()).lesson), { cause: true, change: true, proof: true });
+  assert.equal((await h.store.get(id))!.steps.s8!.grade!.detail && ((await h.store.get(id))!.steps.s8!.grade!.detail as { alternative: boolean }).alternative, true, "kept on the server");
+  // After the reveal the agent sets their plan beside the key (harness/server.mjs).
+  const revealed = await (await revealLesson(post({}), id, h.deps)).json();
+  assert.equal(s8(revealed.lesson).alternative, true);
+});
+
 test("steps: no engine or no turns left means no model grading, with a clear message", async () => {
   const none = harness({ runtime: false });
   const id = await newLesson(none);

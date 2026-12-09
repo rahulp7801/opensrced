@@ -108,12 +108,21 @@ export function publicLesson(lesson: Lesson, provider: TeacherProvider | null = 
       const def = stepDef(id);
       const saved = lesson.steps[id];
       return {
-        id, title: def.title, question: def.question, done: saved?.done ?? false, grade: saved?.grade ?? null,
+        id, title: def.title, question: def.question, done: saved?.done ?? false, grade: shownGrade(id, saved?.grade ?? null, lesson),
         hint_level: saved?.hint_level ?? -1, max_hint_level: maxHintLevel(id), answer: saved?.answer ?? "",
       };
     }),
     turns: provider ? budgetState(provider, lesson.turns_used) : { used: lesson.turns_used },
   };
+}
+
+/** A grade as the browser sees it. Before the reveal, s8's `alternative` (whether the plan
+ *  differs from the hidden fix) stays on the server: it says something about the fix. */
+function shownGrade(step: StepId, grade: StepGrade | null, lesson: Lesson): StepGrade | null {
+  if (step !== "s8" || lesson.revealed_at || !grade?.detail || typeof grade.detail !== "object") return grade;
+  const detail = { ...(grade.detail as Record<string, unknown>) };
+  delete detail.alternative;
+  return { ...grade, detail };
 }
 
 /** Which names the leak check still hides, from the lesson record. */
@@ -330,7 +339,7 @@ export async function submitStep(req: Request, id: string, stepParam: string, de
   if (updated.stage === "done" && lesson.stage !== "done") await deps.finished?.(updated);
   const mark = passedMark(step, answer, grade, ctx);
   if (mark) await deps.mapped?.(updated, mark);
-  return json({ step: { id: step, done: saved.done, grade }, lesson: publicLesson(updated) });
+  return json({ step: { id: step, done: saved.done, grade: shownGrade(step, grade, updated) }, lesson: publicLesson(updated) });
 }
 
 // ── POST /api/lessons/<id>/hint ───────────────────────────────────────────

@@ -55,9 +55,13 @@ export async function readIssueThread(repoInput: string, numberInput: unknown, t
   const moved = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/issues\/\d+$/.exec(issue.html_url ?? "");
   if (moved) [owner, name] = [moved[1], moved[2]];
   const total = issue.comments ?? 0;
-  // The newest COMMENTS_MAX: where an issue stands is in its latest replies.
-  const page = Math.max(1, Math.ceil(total / COMMENTS_MAX));
-  const raw = total ? (await client.request("GET /repos/{owner}/{repo}/issues/{issue_number}/comments", { owner, repo: name, issue_number: number, per_page: COMMENTS_MAX, page })).data : [];
+  // The newest COMMENTS_MAX: where an issue stands is in its latest replies. The last page
+  // is short unless total divides evenly (21 comments: 1 on page 2), so the page before tops it up.
+  const last = Math.max(1, Math.ceil(total / COMMENTS_MAX));
+  const pages = !total ? [] : last > 1 && total % COMMENTS_MAX ? [last - 1, last] : [last];
+  const raw = (await Promise.all(pages.map(async (page) =>
+    (await client.request("GET /repos/{owner}/{repo}/issues/{issue_number}/comments", { owner, repo: name, issue_number: number, per_page: COMMENTS_MAX, page })).data,
+  ))).flat().slice(-COMMENTS_MAX);
   const comments = (raw as Array<{ user?: { login?: string } | null; author_association?: string; created_at?: string; body?: string | null }>).map((c) => ({
     author: c.user?.login ?? "ghost", association: c.author_association ?? "NONE", maintainer: MAINTAINER_ROLES.has(c.author_association ?? ""), at: String(c.created_at ?? "").slice(0, 10), body: clip(c.body ?? "", COMMENT_TEXT_MAX),
   }));

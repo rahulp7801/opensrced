@@ -8,7 +8,8 @@ function github(routes: Record<string, unknown>) {
   const fake = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
     seen.push(url.pathname + url.search);
-    const body = routes[url.pathname];
+    const route = routes[url.pathname];
+    const body = typeof route === "function" ? route(url) : route;
     return body === undefined
       ? new Response(JSON.stringify({ message: "Not Found" }), { status: 404, headers: { "content-type": "application/json" } })
       : new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
@@ -256,14 +257,21 @@ test("listOpenIssues: a bad repo is refused before GitHub; a missing one says so
   await assert.rejects(listOpenIssues("a/b", "t", blip), (e: unknown) => !(e instanceof IssueThreadError));
 });
 
-test("with more comments than it shows, it reads the newest page and says how many are older", async () => {
-  const { fake, seen } = github({
-    "/repos/a/b/issues/7": { title: "t", body: "", state: "closed", comments: 45 },
-    "/repos/a/b/issues/7/comments": Array.from({ length: 5 }, (_, i) => ({ user: { login: `u${i}` }, author_association: "NONE", created_at: "2026-01-01", body: "c" })),
+test("with more comments than it shows, it reads the newest twenty and says how many are older", async () => {
+  // Comment i is by u<i>; GitHub pages them oldest first, 20 a page.
+  const thread = (total: number) => github({
+    "/repos/a/b/issues/7": { title: "t", body: "", state: "closed", comments: total },
+    "/repos/a/b/issues/7/comments": (url: URL) => {
+      const page = Number(url.searchParams.get("page"));
+      return Array.from({ length: total }, (_, i) => ({ user: { login: `u${i}` }, author_association: "NONE", created_at: "2026-01-01", body: "c" })).slice((page - 1) * 20, page * 20);
+    },
   });
-  const t = await readIssueThread("a/b", "7", "ghp_test", fake);
-  assert.ok(seen.some((s) => s.includes("page=3")), "45 comments at 20 a page: the newest are on page 3");
-  assert.deepEqual([t.comments.length, t.more_comments], [5, 40]);
+  for (const [total, pages, first, more] of [[45, ["2", "3"], "u25", 25], [21, ["1", "2"], "u1", 1], [40, ["2"], "u20", 20], [3, ["1"], "u0", 0]] as const) {
+    const { fake, seen } = thread(total);
+    const t = await readIssueThread("a/b", "7", "ghp_test", fake);
+    assert.deepEqual(seen.filter((s) => s.includes("/comments?")).map((s) => new URL(`https://x${s}`).searchParams.get("page")).sort(), pages, `${total} comments`);
+    assert.deepEqual([t.comments.length, t.comments[0]?.author, t.comments.at(-1)?.author, t.more_comments], [Math.min(total, 20), first, `u${total - 1}`, more], `${total} comments`);
+  }
 });
 
 for (const [what, repo, issue, token, status, message] of [

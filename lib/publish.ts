@@ -255,8 +255,9 @@ export async function liveGuards(opts: {
   const caps = prCaps(opts.level);
   if (mine.others.length >= caps.perRepo) throw new PublishError(429, `You already have ${mine.others.length} open opensrcer PR(s) in ${opts.repoFull} (limit ${caps.perRepo}): ${mine.others[0]}. Land or close it first.`);
   const today = publishedInLastDay(opts.publishedAt);
-  // A retry of a PR that already opened opens no new one.
-  if (!mine.own && today >= caps.daily) throw new PublishError(429, `Daily limit reached: ${today} PR(s) published in the last 24 hours (limit ${caps.daily}).`);
+  // No exemption for a retry here: the run branch's name is predictable, so "this run's own PR"
+  // is the user's say-so. A retry's PR isn't recorded as published, so it doesn't count toward it.
+  if (today >= caps.daily) throw new PublishError(429, `Daily limit reached: ${today} PR(s) published in the last 24 hours (limit ${caps.daily}).`);
   return policy;
 }
 

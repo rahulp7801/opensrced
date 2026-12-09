@@ -199,10 +199,14 @@ test("publish gate: a publish interrupted by a restart can be retried; one still
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
   let pushes = 0;
-  const push = async () => { pushes++; await held; return { ok: true, commit: "abc12345", message: "Pushed" }; };
+  let pushing!: () => void;
+  const started = new Promise<void>((resolve) => { pushing = resolve; });
+  const push = async () => { pushes++; pushing(); await held; return { ok: true, commit: "abc12345", message: "Pushed" }; };
   try {
     assert.equal((await checkPublishable({ id, viewerId: "owner", confirmed: true })).stored.diff, DIFF, "the interrupted attempt is over");
     const first = publishDispatch({ id, viewerId: "owner", confirmed: true, token: "t", author }, push);
+    // Two started together race on reading the record; one wins either way. Here the first is already pushing.
+    await started;
     await assert.rejects(publishDispatch({ id, viewerId: "owner", confirmed: true, token: "t", author }, push), /already in progress/);
     release();
     assert.equal((await first).url, PR);

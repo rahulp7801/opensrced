@@ -218,4 +218,26 @@ test("withoutAccountRequests: the account's request goes, by GitHub id or login;
   assert.deepEqual(withoutAccountRequests(list, ME, "ada").map((r) => r.id), ["d", "e"]);
   assert.deepEqual(withoutAccountRequests(list, "local-dev", "local-dev").map((r) => r.id), ["a", "b", "c", "d", "e"]);
   assert.deepEqual(withoutAccountRequests([], ME, "ada"), []);
+  // A login that changed hands: account 300 signs in as "ada" now, but 100's request stays 100's.
+  assert.deepEqual(withoutAccountRequests(list, "github|300", "ada").map((r) => r.id), ["a", "b", "d", "e"]);
+});
+
+test("export: before the reveal, step 8's grade leaves out whether the plan differs from the hidden fix, as the lesson API does", async () => {
+  const { db } = connection;
+  const id = "github|400";
+  await db.insert(users).values({ id, login: "four" });
+  const [repo] = await db.insert(repos).values({ owner: "acme", name: "r400" }).returning();
+  const grade = { passed: true, feedback: "ok", detail: { alternative: true, parts: 2 } };
+  const lessonWith = async (revealedAt: Date | null) => {
+    const [lesson] = await db.insert(lessons).values({ userId: id, repoId: repo.id, issueNumber: revealedAt ? 2 : 1, stage: "predict", revealedAt }).returning();
+    await db.insert(lessonSteps).values({ lessonId: lesson.id, step: "s8", answer: "plan", grade });
+    await db.insert(lessonSteps).values({ lessonId: lesson.id, step: "s1", answer: "a", grade: { passed: true, feedback: "ok", detail: { alternative: "kept: not s8" } } });
+    return lesson.id;
+  };
+  const [hidden, shown] = [await lessonWith(null), await lessonWith(new Date())];
+  const steps = (await exportUserRows(db, id)).lessonSteps;
+  const detail = (lessonId: string, step: string) => (steps.find((s) => s.lessonId === lessonId && s.step === step)!.grade as { detail: Record<string, unknown> }).detail;
+  assert.deepEqual(detail(hidden, "s8"), { parts: 2 });
+  assert.deepEqual(detail(shown, "s8"), { alternative: true, parts: 2 }, "after the reveal it is the user's to keep");
+  assert.equal(detail(hidden, "s1").alternative, "kept: not s8");
 });

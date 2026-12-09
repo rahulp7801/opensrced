@@ -30,16 +30,20 @@ import { ownerPrefix } from "./cloud-run-state";
 import { statsPath } from "./stats";
 import { sharedFixOwnedBy, sharedFixOwnerPrefix } from "./shared-fix";
 import type { InterestRequest } from "./interest";
+import { gradeBeforeReveal } from "./lesson/api";
 
 // ── Database ─────────────────────────────────────────────────────────
 
 export async function exportUserRows(db: Db, id: string) {
   const owned = await db.select().from(lessons).where(eq(lessons.userId, id));
   const lessonIds = owned.map((lesson) => lesson.id);
+  const revealed = new Set(owned.filter((lesson) => lesson.revealedAt).map((lesson) => lesson.id));
+  const steps = lessonIds.length ? await db.select().from(lessonSteps).where(inArray(lessonSteps.lessonId, lessonIds)) : [];
   return {
     users: await db.select().from(users).where(eq(users.id, id)),
     lessons: owned,
-    lessonSteps: lessonIds.length ? await db.select().from(lessonSteps).where(inArray(lessonSteps.lessonId, lessonIds)) : [],
+    // As the lesson API shows them: before the reveal, nothing about the hidden fix.
+    lessonSteps: steps.map((s) => ({ ...s, grade: gradeBeforeReveal(s.step, s.grade as { detail?: unknown } | null, revealed.has(s.lessonId)) })),
     lessonMessages: lessonIds.length ? await db.select().from(lessonMessages).where(inArray(lessonMessages.lessonId, lessonIds)) : [],
     contributions: await db.select().from(contributions).where(eq(contributions.userId, id)),
     mapCoverage: await db.select().from(mapCoverage).where(eq(mapCoverage.userId, id)),
@@ -171,5 +175,7 @@ export function deleteLocalUserData(dir: string, id: string, fixesDir = join(dir
  *  updateRequests (lib/interest.ts). Its approval goes with it: a later sign-in asks again. */
 export function withoutAccountRequests(list: InterestRequest[], id: string, login: string): InterestRequest[] {
   const githubId = /^github\|(\d+)$/.exec(id)?.[1];
-  return list.filter((r) => !((githubId !== undefined && String(r.githubId) === githubId) || r.github.toLowerCase() === login.toLowerCase()));
+  // A login names an account only on a request with no id: logins change hands, and a request
+  // with another account's id is theirs even when its login is this one's now.
+  return list.filter((r) => !((githubId !== undefined && String(r.githubId) === githubId) || (r.githubId == null && r.github.toLowerCase() === login.toLowerCase())));
 }

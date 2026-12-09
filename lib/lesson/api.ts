@@ -119,7 +119,12 @@ export function publicLesson(lesson: Lesson, provider: TeacherProvider | null = 
 /** A grade as the browser sees it. Before the reveal, s8's `alternative` (whether the plan
  *  differs from the hidden fix) stays on the server: it says something about the fix. */
 function shownGrade(step: StepId, grade: StepGrade | null, lesson: Lesson): StepGrade | null {
-  if (step !== "s8" || lesson.revealed_at || !grade?.detail || typeof grade.detail !== "object") return grade;
+  return gradeBeforeReveal(step, grade, Boolean(lesson.revealed_at));
+}
+
+/** shownGrade on a stored grade, for every way it leaves the server (the data export too). */
+export function gradeBeforeReveal<G extends { detail?: unknown } | null>(step: string, grade: G, revealed: boolean): G {
+  if (step !== "s8" || revealed || !grade?.detail || typeof grade.detail !== "object") return grade;
   const detail = { ...(grade.detail as Record<string, unknown>) };
   delete detail.alternative;
   return { ...grade, detail };

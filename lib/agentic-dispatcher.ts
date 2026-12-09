@@ -37,6 +37,7 @@ import { buildAgentInvocation, PROVIDER_LABELS, type AgentProvider } from "./age
 import { pipeCodexJson, planUnavailable } from "./codex-events";
 import { finalizeExec, prepareRepo, profileLogLine, setupExec, setupPromptNotes, type EvalHook, type ExecOutcome, type ExecSession } from "./exec-run";
 import { aiBanReason, competingPrReason, discussFirstReason, issueTimeline, maintainerAiObjection, maintainerObjectionReason, openPrsFromTimeline, orgAiBanReason } from "./contrib-guard";
+import { AiPolicyFetchError } from "./ai-policy";
 import { finishRun } from "./run-finish";
 import { triageIssue } from "./triage";
 import { CLAUDE_AGENT_MODEL, CLAUDE_FAST_MODEL } from "./models";
@@ -717,7 +718,12 @@ async function spawnDispatch(
       // a maintainer has said no to AI, nothing is written, not even a preview: AI output must
       // not become the base for the contributor's own fix. Explore (read-only) still works.
       // No AI policy of its own: the organization's default guide applies (Pallets for Flask).
-      const ban = aiBanReason(profile) ?? (profile.aiPolicy.stance === "unknown" ? await orgAiBanReason(repoFull, token ?? undefined) : null);
+      const ban = aiBanReason(profile) ?? (profile.aiPolicy.stance === "unknown"
+        ? await orgAiBanReason(repoFull, token ?? undefined).catch((error) => {
+          if (error instanceof AiPolicyFetchError) throw new RunTargetError(`${error.message} Try again.`);
+          throw error;
+        })
+        : null);
       if (ban) throw new RunTargetError(`Refused: ${ban}. ${NO_CODE}`);
       // A follow-up updates the user's own PR, which of course targets the issue.
       if (!opts.followupPr) {

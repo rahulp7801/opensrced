@@ -9,7 +9,8 @@
 // GitHub; the discuss-first path hands the user a drafted comment to post
 // themselves.
 
-import { githubApi, githubGraphql, githubText } from "./github-api";
+import { GitHubApiError, githubApi, githubGraphql, githubText } from "./github-api";
+import { AiPolicyFetchError } from "./ai-policy";
 import { classifyAiPolicy, type AiStance, type ContribProfile } from "./contrib-profile";
 import { LEVEL_CAPS, type Level } from "./record/levels";
 
@@ -166,8 +167,8 @@ const ORG_GUIDES = ["CONTRIBUTING.md", ".github/CONTRIBUTING.md", "docs/CONTRIBU
 
 /** An organization-wide ban on AI contributions, from the owner's `.github` repository, which
  *  GitHub applies to its projects that have no guide of their own (Pallets, for Flask: "AI-generated
- *  PRs and issues are closed on sight"). Null when there is none; a guide that can't be read
- *  (most owners have none) is skipped. */
+ *  PRs and issues are closed on sight"). Null when there is none (most owners have no guide: 404).
+ *  Throws AiPolicyFetchError when a guide can't be read for another reason: unknown is not "no ban". */
 export async function orgAiBanReason(
   repo: string,
   token: string | undefined,
@@ -177,7 +178,10 @@ export async function orgAiBanReason(
   for (const file of ORG_GUIDES) {
     let text: string;
     try { text = await fetchText(`/repos/${owner}/.github/contents/${file}`); }
-    catch { continue; }
+    catch (error) {
+      if (error instanceof GitHubApiError && error.status === 404) continue;
+      throw new AiPolicyFetchError(`${owner}/.github`, error);
+    }
     const policy = classifyAiPolicy(text);
     if (policy.stance === "ban") return aiBanReason({ aiPolicy: { stance: "ban", source: `${owner}/.github ${file}`, excerpt: policy.excerpt } });
   }

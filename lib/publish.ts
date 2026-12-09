@@ -221,7 +221,12 @@ export async function liveGuards(opts: {
   const policy = await livePolicy(opts.repoFull, opts.token);
   // A project that states no AI policy of its own falls under its organization's default guide.
   if (!opts.preview.profile || opts.preview.profile.aiPolicy.stance === "unknown") {
-    const orgBan = await orgAiBanReason(opts.repoFull, opts.token);
+    let orgBan: string | null;
+    try { orgBan = await orgAiBanReason(opts.repoFull, opts.token); }
+    catch (error) {
+      if (error instanceof AiPolicyFetchError) throw new PublishError(503, `${error.message} Try again.`);
+      throw error;
+    }
     if (orgBan) throw new PublishError(409, `Refused: ${orgBan}.`);
   }
   if (opts.issue > 0) {

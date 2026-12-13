@@ -25,5 +25,5 @@
   // workflow. The harness plugin's pane (harness/hooks, tests, types) is a
   // Claude Code module typed by Claude Code's own API; `claude plugin
   // validate harness` and `claude plugin test harness` check it.
-  "exclude": ["node_modules", "mcp-server", "scripts", "harness/hooks", "harness/tests", "harness/types"]
+  "exclude": ["node_modules", "mcp-server", "scripts", "harness/vendor", "harness/hooks", "harness/tests", "harness/types"]
 }

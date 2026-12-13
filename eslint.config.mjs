@@ -13,6 +13,7 @@ const config = [
       ".worker-build/**",
       ".security-tools/**",
       "mcp-server/dist/**",
+      "harness/vendor/**",
       "mcp-server/node_modules/**",
       "node_modules/**",
       "next-env.d.ts",

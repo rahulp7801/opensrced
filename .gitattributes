@@ -1,0 +1,2 @@
+# Vendored archify (scripts/vendor-archify.mjs): byte for byte as upstream.
+harness/vendor/** -text -diff linguist-vendored

@@ -46,6 +46,8 @@ test("toGraph: files, classes, methods and nested functions in graphify's shape;
       { file: "app/fill.py", line: 5, target: { file: "app/fill.py", name: "Filler", line: 10 } },
       { file: "app/fill.py", line: 20, target: { file: "app/core.py", name: "main", line: 2 } },
       { file: "app/core.py", line: 4, resolution: "unresolved" },
+      // A same-file call names no file.
+      { file: "app/fill.py", line: 12, resolution: "same-file-function", target: { name: "fill", line: 3 } },
     ],
   };
   const g = toGraph([facts], ["app/fill.py", "app/core.py", "cmd/tool.go", "README.md"]);
@@ -63,7 +65,7 @@ test("toGraph: files, classes, methods and nested functions in graphify's shape;
   assert.equal(g.links.find((l) => l.relation === "imports_from" && l.source === "app_core" && l.target === "ext_pandas")!.weight, 2);
   assert.deepEqual([node("pandas").source_file, node("pandas").label], ["", "pandas"]);
   // A call belongs to the innermost function around it (else its file), and repeats add weight.
-  assert.deepEqual(edge(g, "calls"), ["fill.py -> main()", "inner() -> Filler", "main() -> fill()"]);
+  assert.deepEqual(edge(g, "calls"), [".run() -> fill()", "fill.py -> main()", "inner() -> Filler", "main() -> fill()"]);
   assert.equal(g.links.find((l) => l.relation === "calls" && l.source === "app_core_main")!.weight, 2);
   for (const l of g.links) assert.ok(g.nodes.some((n) => n.id === l.source) && g.nodes.some((n) => n.id === l.target), "every link joins two nodes");
   assert.equal(new Set(g.nodes.map((n) => n.id)).size, g.nodes.length, "ids are unique");

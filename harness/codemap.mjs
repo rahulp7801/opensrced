@@ -20,7 +20,7 @@ const VENDOR = fileURLToPath(new URL("./vendor/archify/", import.meta.url));
 const CHECK = join(VENDOR, "modules", "code-analysis", "bin", "check.mjs");
 export const ARCHIFY_COMMIT = JSON.parse(readFileSync(join(VENDOR, "archify.json"), "utf8")).commit;
 // Bump CONVERTER when toGraph's output changes: with archify's commit it keys every cached map.
-const CONVERTER = 1;
+const CONVERTER = 2;
 export const CODEMAP_VERSION = `archify-${ARCHIFY_COMMIT.slice(0, 12)}-${CONVERTER}`;
 const TIMEOUT_MS = 15 * 60_000;
 
@@ -56,7 +56,7 @@ export async function buildCodeMap(top, cacheRoot, { signal } = {}) {
 }
 
 /** The graph of a disposable checkout `source` (its links are removed). `work` holds archify's output. */
-export async function mapCheckout(source, work, signal) {
+export async function mapCheckout(source, work, signal, timeoutMs = TIMEOUT_MS) {
   const listed = (await git(["-C", source, "ls-files", "--stage", "-z"], signal)).split("\0").filter(Boolean);
   // Repository links are removed before anything reads the clone: none can point the parser outside it.
   for (const entry of listed) {
@@ -66,18 +66,22 @@ export async function mapCheckout(source, work, signal) {
   const facts = [];
   for (const [language, ext] of Object.entries(LANGUAGES)) {
     if (!files.some((f) => ext.test(f))) continue;
-    facts.push(await analyze(source, language, join(work, `facts-${language}`), signal));
+    facts.push(await analyze(source, language, join(work, `facts-${language}`), signal, timeoutMs));
   }
   return toGraph(facts, files);
 }
 
-async function analyze(source, language, out, signal) {
+/** archify parses untrusted code: it gets no tokens or secrets from this process, only what Node needs. */
+const ENV_KEPT = ["PATH", "Path", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LANG", "ELECTRON_RUN_AS_NODE"];
+export const archifyEnv = (env = process.env) => Object.fromEntries(ENV_KEPT.filter((k) => env[k] !== undefined).map((k) => [k, env[k]]));
+
+async function analyze(source, language, out, signal, timeoutMs) {
   let stdout;
   try {
     // --fail-on never: findings are not failures here; a broken run still says so in its receipt.
-    ({ stdout } = await run(process.execPath, [CHECK, source, "--language", language, "--out", out, "--fail-on", "never", "--json"], { signal, timeout: TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024, windowsHide: true }));
+    ({ stdout } = await run(process.execPath, [CHECK, source, "--language", language, "--out", out, "--fail-on", "never", "--json"], { env: archifyEnv(), signal, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, windowsHide: true }));
   } catch (error) {
-    if (error.killed) throw new CodeMapError("The code map took longer than 15 minutes on this checkout.");
+    if (error.killed) throw new CodeMapError(`The code map took longer than ${Math.round(timeoutMs / 60_000)} minutes on this checkout.`);
     stdout = error.stdout ?? "";
     if (!stdout) throw new CodeMapError(`archify failed on the ${language} files: ${String(error.stderr ?? error.message).trim().split("\n").slice(-2).join(" ").slice(0, 400)}`);
   }
@@ -184,8 +188,9 @@ export function toGraph(factsList, files = []) {
 
     const calls = new Map();
     for (const c of facts.calls ?? []) {
-      if (!c.target?.file || !fileId.has(c.file)) continue;
-      const target = at.get(`${c.target.file}:${c.target.line}`);
+      if (!c.target || !fileId.has(c.file)) continue;
+      // A call to a function in the same file names no file (archify's same-file-function).
+      const target = at.get(`${c.target.file ?? c.file}:${c.target.line}`);
       if (!target) continue;
       const source = within(c.file, c.line);
       const key = `${source}\0${target}`;

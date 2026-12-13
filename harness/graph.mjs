@@ -1,20 +1,7 @@
-// The code graph: graphify on the local checkout, built the way the site
-// builds it (lib/graph-worker.ts): a disposable clone of the commit, source
-// links removed, `python -I -m graphify update .`. Its graph.json is what the
-// lesson's steps are graded against; its graph.html is the map in the panel,
-// recoloured by the lesson (as lib/graph-html.ts withMapOverlay does on the site).
-//
-// Python comes from OPENSRCER_GRAPH_PYTHON (the site's setting), else
-// `python`; graphify is the version the site pins in requirements-graph.txt.
-
-import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { isAbsolute, join, relative, resolve } from "node:path";
-import { promisify } from "node:util";
-
-const run = promisify(execFile);
-export const GRAPHIFY_VERSION = "0.9.73";
+// The lesson's map, drawn from the code graph (harness/codemap.mjs builds it with
+// archify): which nodes the lesson colours, the pane's SVG and community map, the
+// file map, and the overlays on the viewer's page (as lib/graph-html.ts
+// withMapOverlay does on the site). Pure functions over the graph.
 
 /** The path a diff header names ("--- a/x", "+++ b/x"; "/dev/null" as is). git ends a name with
  *  spaces in a tab and quotes one with unusual characters (C escapes, octal UTF-8 bytes), so a
@@ -39,76 +26,6 @@ function unquoteGit(s) {
   }
   return Buffer.concat(parts).toString("utf8");
 }
-export const GRAPHIFY_INSTALL = `pip install graphifyy==${GRAPHIFY_VERSION}`;
-const TIMEOUT_MS = 15 * 60_000;
-
-export class GraphifyError extends Error {}
-/** graphify (or Python) isn't installed here: the map can come from opensrcer instead. */
-export class GraphifyMissing extends GraphifyError {}
-
-/** Only the fields the lesson reads (lib/graph-worker.ts compactGraph):
- *  graphify's provenance fields roughly double the size. Pure. */
-export function compactGraph(raw) {
-  return {
-    nodes: raw.nodes.map(({ id, label, community, file_type, source_file, source_location, norm_label }) => ({ id, label, community, file_type, source_file: source_file ?? "", source_location, norm_label })),
-    links: (raw.links ?? raw.edges ?? []).map(({ source, target, relation, confidence, confidence_score, source_file, source_location, weight }) => ({ source, target, relation, confidence, confidence_score, source_file: source_file ?? "", source_location, weight })),
-  };
-}
-
-/** The graphify version installed in `python`, or null when there is none. */
-export async function localGraphifyVersion(python = process.env.OPENSRCER_GRAPH_PYTHON || "python") {
-  return run(python, ["-I", "-c", "import importlib.metadata as m; print(m.version('graphifyy'))"], { encoding: "utf8", windowsHide: true, timeout: 20_000 })
-    .then(({ stdout }) => stdout.trim() || null, () => null);
-}
-
-/** graphify's graph of `top` at its HEAD commit: {graph, html, sha, cached}.
- *  Cached under `cacheRoot/<version>/<sha>`. Throws GraphifyError with what to do;
- *  GraphifyMissing also when the installed graphify isn't the pinned version, since
- *  a different version draws a different graph than the one the site grades with. */
-export async function graphify(top, cacheRoot, python = process.env.OPENSRCER_GRAPH_PYTHON || "python") {
-  const version = await localGraphifyVersion(python);
-  if (version && version !== GRAPHIFY_VERSION) throw new GraphifyMissing(`graphify ${version} is installed in "${python}", but opensrcer uses ${GRAPHIFY_VERSION} (${GRAPHIFY_INSTALL}).`);
-  const sha = (await run("git", ["-C", top, "rev-parse", "HEAD"], { encoding: "utf8" })).stdout.trim();
-  const cache = join(cacheRoot, GRAPHIFY_VERSION, sha);
-  if (existsSync(join(cache, "graph.json")) && existsSync(join(cache, "graph.html"))) {
-    return { graph: JSON.parse(readFileSync(join(cache, "graph.json"), "utf8")), html: readFileSync(join(cache, "graph.html"), "utf8"), sha, cached: true };
-  }
-  const root = mkdtempSync(join(tmpdir(), "opensrcer-graph-"));
-  const source = join(root, "repo");
-  const output = join(root, "output");
-  try {
-    // The commit, not the working tree: the map shows the project as it is upstream.
-    await run("git", ["clone", "-q", "--shared", top, source], { timeout: 120_000 });
-    // Never let repository links point the parser at files outside the clone.
-    const { stdout } = await run("git", ["-C", source, "ls-files", "--stage", "-z"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-    for (const entry of stdout.split("\0")) {
-      if (!entry.startsWith("120000 ")) continue;
-      const target = resolve(source, entry.slice(entry.indexOf("\t") + 1));
-      const rel = relative(source, target);
-      if (!rel || rel.startsWith("..") || isAbsolute(rel)) throw new GraphifyError("The checkout has a link that points outside it; refusing to map it.");
-      rmSync(target, { force: true });
-    }
-    try {
-      // -I: a repository's own graphify.py can't shadow the installed package.
-      await run(python, ["-I", "-m", "graphify", "update", "."], { cwd: source, env: { ...process.env, GRAPHIFY_OUT: output }, timeout: TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
-    } catch (error) {
-      const said = `${error.stderr ?? ""}${error.stdout ?? ""}`;
-      if (error.code === "ENOENT" || /Python was not found/.test(said)) throw new GraphifyMissing(`The code map needs Python with graphify, and "${python}" wasn't found. Install it (${GRAPHIFY_INSTALL}) and set OPENSRCER_GRAPH_PYTHON to that Python.`);
-      if (/No module named graphify/.test(said)) throw new GraphifyMissing(`The code map needs graphify in "${python}": ${GRAPHIFY_INSTALL} (or set OPENSRCER_GRAPH_PYTHON to a Python that has it).`);
-      if (error.killed) throw new GraphifyError("graphify took longer than 15 minutes on this checkout.");
-      throw new GraphifyError(`graphify failed: ${said.trim().split("\n").slice(-3).join(" ").slice(0, 400)}`);
-    }
-    const graph = compactGraph(JSON.parse(readFileSync(join(output, "graph.json"), "utf8")));
-    const html = readFileSync(join(output, "graph.html"), "utf8");
-    mkdirSync(cache, { recursive: true });
-    writeFileSync(join(cache, "graph.json"), JSON.stringify(graph));
-    writeFileSync(join(cache, "graph.html"), html);
-    return { graph, html, sha, cached: false };
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-}
-
 const norm = (s) => s.trim().replace(/\\/g, "/").replace(/^\.?\//, "").replace(/\(\)$/, "").replace(/^`|`$/g, "").toLowerCase();
 
 /** What the panel colours: nodes the fix touches ("changed", as
@@ -123,7 +40,7 @@ export function overlayLevels(graph, picks, keyDiff) {
   const levels = new Map();
   for (const pick of picks.map(norm).filter(Boolean)) {
     // As lib/lesson/steps/s7.ts pickNodes: a path or a real file extension is a file;
-    // "Serializer.loads" is a method, matched by graphify's qualified id (…_serializer_loads).
+    // "Serializer.loads" is a method, matched by the map's qualified id (…_serializer_loads).
     const isFile = pick.includes("/") || CODE_EXT.test(pick);
     // Serializer.loads or (Rust, C++…) Error::fix_position, as lib/lesson/steps/s7.ts pickNodes reads them.
     const parts = /\.|::/.test(pick) && !isFile ? pick.replace(/\(\)$/, "").split(/\.|::/).filter(Boolean) : null;
@@ -170,13 +87,13 @@ export function overlayLevels(graph, picks, keyDiff) {
 export const MAP_COLORS = { unseen: "#4b4b4b", explored: "#4E79A7", changed: "#EDC948" };
 const MAP_LABELS = { unseen: "not looked at", explored: "your starting points", changed: "changed by the fix" };
 
-/** graphify's viz recoloured by the lesson, with a legend. HTML without
- *  graphify's node DataSet comes back unchanged. Node ids come from the
+/** The map's viewer recoloured by the lesson, with a legend. HTML without
+ *  the viewer's node DataSet comes back unchanged. Node ids come from the
  *  repository, so the JSON is escaped against closing the script tag. Pure. */
 export function withOverlay(html, levels) {
   const end = html.lastIndexOf("</body>");
   if (end < 0) return html;
-  // graphify's viewer is readable and its legend checkboxes have names, whatever the lesson colours.
+  // The viewer is readable and its legend checkboxes have names, whatever the lesson colours.
   const access = `<style>#stats, .empty { color: #a0a0b8 !important; }</style>
 <script>
 (() => {
@@ -191,7 +108,7 @@ export function withOverlay(html, levels) {
 `;
   if (!html.includes("nodesDS")) return html.slice(0, end) + access + html.slice(end);
   const lit = JSON.stringify(Object.fromEntries(levels)).replace(/</g, "\\u003c");
-  // graphify's look, decluttered: no docstring nodes; the lesson's code bright in its community
+  // The viewer's look, decluttered: the lesson's code bright in its community
   // colours and the rest faded hard (after the reveal the fix brightest, the starting points dimmer);
   // labels LABEL_SCREEN_PX on screen, placed only where they don't overlap, the lesson's first.
   const script = `${access}<script>
@@ -201,7 +118,7 @@ export function withOverlay(html, levels) {
   const lit = Object.keys(levels).length > 0;
   const revealed = Object.values(levels).includes("changed");
   nodesDS.remove(nodesDS.get().filter((n) => n.file_type === "rationale").map((n) => n.id));
-  // How bright each node is: 1 as graphify draws it, less for what the lesson leaves aside.
+  // How bright each node is: 1 as the viewer draws it, less for what the lesson leaves aside.
   const alpha = (id) => !lit ? 1 : levels[id] === "changed" ? 1 : levels[id] === "explored" ? (revealed ? ${FADE_EXPLORED} : 1) : ${FADE_UNSEEN};
   const rgba = (c, a) => {
     const m = /^#([0-9a-f]{6})$/i.exec(String(c ?? ""));
@@ -270,8 +187,8 @@ export function withOverlay(html, levels) {
 }
 
 // ── The lesson map for a pane beside the chat (hooks/register.tsx) ──────
-// graphify's graph has thousands of nodes; a pane has room for a few dozen.
-// So the pane shows graphify's communities (its clusters of related code),
+// The code graph has thousands of nodes; a pane has room for a few dozen.
+// So the pane shows its communities (one per file),
 // sized by how much code each holds, joined by how often they call each
 // other, and coloured by the lesson like the panel's map.
 
@@ -310,7 +227,7 @@ function layout(n, edges) {
   return pos.map((p) => ({ x: 0.08 + 0.84 * ((p.x - x0) / Math.max(1e-9, x1 - x0)), y: 0.08 + 0.78 * ((p.y - y0) / Math.max(1e-9, y1 - y0)) }));
 }
 
-/** The pane's map of a lesson: graphify's communities, the lesson's colours
+/** The pane's map of a lesson: the graph's communities, the lesson's colours
  *  (`levels` from overlayLevels), a layout and the SVG for surfaces that draw
  *  one. Pure. */
 export function lessonMapData(graph, levels, title) {
@@ -356,22 +273,22 @@ export function lessonMapData(graph, levels, title) {
     r: 4 + 14 * Math.sqrt(g.count / biggest),
   }));
   // The communities feed the terminal's cell map (hooks/register.tsx); the SVG
-  // is graphify's own picture, node by node (nodeSvg).
+  // is the viewer's own picture, node by node (nodeSvg).
   return { title, communities, edges, explored: [...files.explored].slice(0, 12), changed: [...files.changed].slice(0, 12), svg: nodeSvg(graph, levels) };
 }
 
-// graphify's viewer (graph.html, vis-network), drawn as a still SVG: every node a
-// dot coloured by its community from graphify's palette, sized by its links
-// (10 + 30 × degree / most), the busiest labelled, on graphify's dark ground.
+// The map's viewer (graph.html, vis-network), drawn as a still SVG: every node a
+// dot coloured by its community from the viewer's palette, sized by its links
+// (10 + 30 × degree / most), the busiest labelled, on the viewer's dark ground.
 // Once the lesson colours nodes, they are recoloured as on the site
 // (withOverlay): the rest grey, the starting points blue, the fix yellow.
-const GRAPHIFY_PALETTE = ["#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F", "#EDC948", "#B07AA1", "#FF9DA7", "#9C755F", "#BAB0AC"];
+const PALETTE = ["#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F", "#EDC948", "#B07AA1", "#FF9DA7", "#9C755F", "#BAB0AC"];
 // ponytail: the busiest nodes only; an SVG element takes 131072 characters at most.
 const SVG_MAX_NODES = 500;
 const SVG_MAX_EDGES = 1400;
 const NODE_W = 480;
 const NODE_H = 450; // plus 30 for the legend
-const LABEL_SCREEN_PX = 13; // graphify viewer labels, on screen at any zoom (withOverlay)
+const LABEL_SCREEN_PX = 13; // viewer labels, on screen at any zoom (withOverlay)
 const FADE_UNSEEN = 0.12; // viewer: what the lesson hasn't touched
 const FADE_EXPLORED = 0.45; // viewer, after the reveal: starting points the fix doesn't change
 const LABEL_PX = 15; // in the map's own units: readable once a narrow pane scales it down
@@ -380,7 +297,7 @@ const SVG_ANIMATED_NODES = 300;
 const SVG_ANIMATED_EDGES = 800;
 
 /** Fruchterman–Reingold for the nodes, started with each community around its own
- *  point on a ring, so communities settle into clusters as graphify's do. Pure. */
+ *  point on a ring, so communities settle into clusters as the viewer's do. Pure. */
 function nodeLayout(nodes, edges) {
   const n = nodes.length;
   const comms = [...new Set(nodes.map((x) => x.community ?? -1))];
@@ -415,7 +332,7 @@ function nodeLayout(nodes, edges) {
   return pos.map((p, i) => ({ x: fx(p.x), y: fy(p.y), sx: fx(seed[i].x), sy: fy(seed[i].y) }));
 }
 
-/** The SVG of graphify's map, recoloured by `levels` when it has any. Pure. */
+/** The SVG of the code map, recoloured by `levels` when it has any. Pure. */
 export function nodeSvg(graph, levels, animate = true, maxNodes = SVG_MAX_NODES, maxEdges = SVG_MAX_EDGES) {
   const degree = new Map();
   for (const l of graph.links ?? []) {
@@ -433,12 +350,12 @@ export function nodeSvg(graph, levels, animate = true, maxNodes = SVG_MAX_NODES,
   const W = NODE_W, H = NODE_H;
   const at = (i) => `${Math.round(pos[i].x * W)},${Math.round(pos[i].y * H)}`;
   const coloured = levels.size > 0;
-  const fill = (x) => (coloured ? MAP_COLORS[levels.get(x.id) ?? "unseen"] : GRAPHIFY_PALETTE[Math.abs(x.community ?? 0) % GRAPHIFY_PALETTE.length]);
+  const fill = (x) => (coloured ? MAP_COLORS[levels.get(x.id) ?? "unseen"] : PALETTE[Math.abs(x.community ?? 0) % PALETTE.length]);
   // vis-network's dot `size` is its radius in its own units; scaled to this canvas.
   const radius = (x) => (10 + (30 * deg(x)) / most) * 0.22;
   // Drawn last so the lesson's nodes sit on top.
   const order = kept.map((_, i) => i).sort((a, b) => Number(levels.has(kept[a].id)) - Number(levels.has(kept[b].id)));
-  // Labels as graphify shows them (its busiest nodes), the lesson's first, at most
+  // Labels as the viewer shows them (its busiest nodes), the lesson's first, at most
   // 24 and none over another (boxes estimated at 5 px a character).
   const labelled = new Set();
   const boxes = [];
@@ -454,7 +371,7 @@ export function nodeSvg(graph, levels, animate = true, maxNodes = SVG_MAX_NODES,
   }
   const legend = coloured
     ? Object.entries(MAP_LABELS).map(([level, text], i) => `<circle cx="${[12, 138, 316][i]}" cy="${H + 15}" r="6" fill="${MAP_COLORS[level]}"/><text x="${[22, 148, 326][i]}" y="${H + 20}" font-size="14" fill="#e0e0e0">${xml(text)}</text>`)
-    : [`<text x="12" y="${H + 20}" font-size="14" fill="#e0e0e0">Colours: graphify's communities. Bigger dots have more links.</text>`];
+    : [`<text x="12" y="${H + 20}" font-size="14" fill="#e0e0e0">Colours: one per file. Bigger dots have more links.</text>`];
   // Motion as the web demo's map has it, with no script (a pane draws SVG as an image or a
   // script-less frame): the dots settle from their communities into place, then the links
   // and names fade in, and the lesson's nodes pulse a few times. Each animation's static
@@ -742,7 +659,7 @@ export function fileMapHtml(graph, levels, diff, title) {
   const accentOf = (symbols) => {
     const counts = new Map();
     for (const n of symbols) counts.set(n.community, (counts.get(n.community) ?? 0) + 1);
-    return GRAPHIFY_PALETTE[([...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0) % GRAPHIFY_PALETTE.length];
+    return PALETTE[([...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0) % PALETTE.length];
   };
   // A long path breaks at its slashes, not inside a name ("dependencies.t s").
   const heading = (f, tag) => {

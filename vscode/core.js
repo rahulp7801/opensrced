@@ -38,7 +38,7 @@ function siteUrl(raw) {
  * (ELECTRON_RUN_AS_NODE), so nobody has to install Node. In a remote window
  * (WSL, SSH) the extension host is plain Node and the variable is ignored.
  */
-function serverLaunch({ execPath, serverPath, token, url, mapDir, graphPython }) {
+function serverLaunch({ execPath, serverPath, token, url, mapDir }) {
   const env = {
     ELECTRON_RUN_AS_NODE: "1",
     OPENSRCER_CLIENT: "vscode-extension",
@@ -47,7 +47,6 @@ function serverLaunch({ execPath, serverPath, token, url, mapDir, graphPython })
     // null removes a value inherited from the environment: no token means "sign in first".
     OPENSRCER_TOKEN: token || null,
   };
-  if (graphPython) env.OPENSRCER_GRAPH_PYTHON = graphPython;
   return { command: execPath, args: [serverPath], env };
 }
 

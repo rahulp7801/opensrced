@@ -19,9 +19,6 @@ const home = mkdtempSync(join(tmpdir(), "opensrcer-home-"));
 const seen: Array<{ method: string; url: string; auth: string; body: string }> = [];
 let stub: Server;
 let base = "";
-/** The stub's /api/harness/graph: a map, or the 413 a too-large one gets. */
-let graphReply: "map" | "too-large" = "map";
-const REMOTE_SHA = "a".repeat(40);
 
 before(async () => {
   stub = createServer((req, res) => {
@@ -76,11 +73,6 @@ before(async () => {
           page: "https://opensrced.example/repos/Acme/App",
           advice: { reason: "not_assigned", count: 23, of: 32, comment: "Hi! I'd like to work on this. Could you assign it to me?", headline: "23 of 32 recently closed outside PRs here were opened without being assigned to the issue. Ask to be assigned first, and wait for a yes." },
         }));
-      }
-      if (req.url === "/api/harness/graph") {
-        if (graphReply === "too-large") { res.writeHead(413, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: "acme/app's code map is too large to send (9 MB)." })); }
-        res.writeHead(200, { "content-type": "application/gzip" });
-        return res.end(gzipSync(JSON.stringify({ graph: { nodes: [{ id: "fill", label: "fill()", community: 0, file_type: "code", source_file: "app/fill.py" }], links: [] }, html: "<html><body>graphify map<script>var nodesDS;</script></body></html>", revision: REMOTE_SHA, created_at: "" })));
       }
       const lessonRoute = /^\/api\/harness\/lessons(?:\/(l_[0-9a-f-]+)(?:\/(\w+))?)?/.exec(req.url ?? "");
       if (req.url === "/repos/acme/app/issues/12") return reply(res, { title: "fill ignores value", body: "fill(df, 0) leaves NaN." });
@@ -273,15 +265,6 @@ test("without a token the tools say how to get one; with a bad one, opensrcer's 
   }
 });
 
-// The code map is graphify's, as on the site: these tests run it for real
-// (CI installs requirements-graph.txt), and say so when it isn't installed.
-const GRAPH_PYTHON = process.env.OPENSRCER_GRAPH_PYTHON || "python";
-// The plugin draws maps locally only with the pinned graphify (harness/graph.mjs GRAPHIFY_VERSION).
-const graphifyMissing = spawnSync(GRAPH_PYTHON, ["-I", "-c", "import importlib.metadata as m; print(m.version('graphifyy'))"], { encoding: "utf8" }).stdout?.trim() === "0.9.73"
-  ? false : `graphify 0.9.73 isn't installed in ${GRAPH_PYTHON} (pip install -r requirements-graph.txt, or set OPENSRCER_GRAPH_PYTHON)`;
-// CI installs it, so there a skip would hide a broken setup.
-if (graphifyMissing && process.env.CI) throw new Error(graphifyMissing);
-
 const UI_CAPS = { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } } };
 
 test("a host that renders MCP Apps gets the lesson panel: UI metadata, the panel-only tools and the view", async () => {
@@ -328,7 +311,7 @@ function fixture() {
   return { dir, key };
 }
 
-test("a lesson over stdio: graphify's map of the checkout goes up, rubrics come back, the key is read from its own worktree", { skip: graphifyMissing }, async () => {
+test("a lesson over stdio: the code map of the checkout goes up, rubrics come back, the key is read from its own worktree", async () => {
   const { dir, key } = fixture();
   const { child, request } = start(TOKEN);
   try {
@@ -343,12 +326,12 @@ test("a lesson over stdio: graphify's map of the checkout goes up, rubrics come 
     // The maintainers' replies go with the issue (pluggy #840's "no performance regression" was one), a drive-by's don't.
     assert.equal(created.issue_body, "fill(df, 0) leaves NaN.\n\n## The maintainers' replies\n\n@maint, 2026-10-01:\nConfirmed, PR welcome.\n\n@merger, 2026-10-03:\nAgree the direction first.");
     assert.doesNotMatch(text(started), /Couldn't read the issue's replies/);
-    // graphify's graph.json, compacted and gzipped (the server unpacks it: lib/harness-lessons.ts).
+    // The code map's graph (harness/codemap.mjs), gzipped (the server unpacks it: lib/harness-lessons.ts).
     const graph = JSON.parse(gunzipSync(Buffer.from(created.graph_gz, "base64")).toString("utf8")) as { nodes: Array<{ id: string; label: string; source_file: string }>; links: Array<{ source: string; target: string; relation: string }> };
     assert.ok(graph.nodes.some((n) => n.label === "fill()" && n.source_file === "app/fill.py"), "functions are nodes");
     assert.ok(graph.links.some((l) => l.source === "app_core" && l.target === "app_fill" && l.relation === "imports_from"), "imports are links");
     assert.ok(graph.nodes.some((n) => n.label === "pandas" && !n.source_file), "packages are nodes outside the repository");
-    assert.match(text(started), /Code map \(graphify, commit [0-9a-f]{7}\): \d+ nodes in \d+ communities\./);
+    assert.match(text(started), /Code map \(archify, commit [0-9a-f]{7}\): \d+ nodes in \d+ communities\./);
     assert.match(text(started), /Ask the user, one at a time/, "without a panel, the agent asks in chat");
     assert.match(text(started), /Prepare the hidden fix now \(lesson_key\)/);
     assert.doesNotMatch(text(started), /This issue is closed/, "an open issue says nothing about it");
@@ -453,7 +436,7 @@ test("path B: the agent is told to store the hidden fix, and a reveal without it
   }
 });
 
-test("the panel's map is graphify's viewer, with the user's picks and the revealed fix coloured", { skip: graphifyMissing }, async () => {
+test("the panel's map is the code map's viewer, with the user's picks and the revealed fix coloured", async () => {
   const { dir } = fixture();
   const { child, request } = start(TOKEN);
   try {
@@ -461,7 +444,7 @@ test("the panel's map is graphify's viewer, with the user's picks and the reveal
     await request("tools/call", { name: "lesson_start", arguments: { repo: "acme/app", issue: 12, dir } });
     const map = (await request("tools/call", { name: "lesson_graph", arguments: { lesson: LESSON_ID } })).result as { structuredContent: { html: string; marked: number } };
     const { html, marked } = map.structuredContent;
-    assert.match(html, /vis-network@9\.1\.6/, "graphify's own viewer");
+    assert.match(html, /vis-network@9\.1\.6/, "the map's own viewer");
     assert.ok(html.includes('"app_core":"explored"'), "a starting point the user picked");
     assert.ok(html.includes('"app_fill":"changed"'), "a file the revealed fix changed");
     assert.ok(marked >= 2);
@@ -533,53 +516,45 @@ for (const folder of ["hidden-fix", "..fix"]) test(`lesson_key refuses a key wor
   }
 });
 
-test("without graphify, the lesson gets graphify's map from opensrcer; when that fails too, no lesson starts", async () => {
+test("the lesson's map is drawn here by archify (Node and git only), cached by commit; the reveal reads it from the cache", async () => {
   const { dir } = fixture();
   // A home of its own: the fixture's commit is the same in every test, so a map another test built
   // for it would sit in the shared graph cache and be used instead (CI, 0.3.27).
   const home = mkdtempSync(join(tmpdir(), "opensrcer-home-"));
   const child = spawn(process.execPath, [join(process.cwd(), "harness", "server.mjs")], {
-    env: { ...process.env, OPENSRCER_URL: base, OPENSRCER_TOKEN: TOKEN, GITHUB_API_URL: base, OPENSRCER_HOME: home, OPENSRCER_GRAPH_PYTHON: "no-such-python-here" },
+    env: { ...process.env, OPENSRCER_URL: base, OPENSRCER_TOKEN: TOKEN, GITHUB_API_URL: base, OPENSRCER_HOME: home },
   });
   const lines = createInterface({ input: child.stdout });
-  const call = async (id: number) => {
+  const call = async (id: number, name: string, args: Record<string, unknown>) => {
     const reply = new Promise<string>((resolve) => lines.once("line", resolve));
-    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name: "lesson_start", arguments: { repo: "acme/app", issue: 12, dir } } }) + "\n");
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }) + "\n");
     return (JSON.parse(await reply) as { result: ToolResult }).result;
   };
   try {
-    let before = seen.length;
-    const ok = await call(1);
-    assert.notEqual(ok.isError, true);
-    assert.match(ok.content[0].text, /Code map \(graphify on opensrcer, upstream, commit aaaaaaa\): 1 nodes/);
+    const before = seen.length;
+    const ok = await call(1, "lesson_start", { repo: "acme/app", issue: 12, dir });
+    assert.notEqual(ok.isError, true, ok.content[0].text);
+    const sha = execFileSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+    assert.match(ok.content[0].text, new RegExp(`Code map \\(archify, commit ${sha.slice(0, 7)}\\): \\d+ nodes`));
     const created = seen.slice(before).filter((x) => x.url === "/api/harness/lessons");
     assert.equal(created.length, 1, "the lesson was created");
     const sent = JSON.parse(gunzipSync(Buffer.from(JSON.parse(created[0].body).graph_gz, "base64")).toString("utf8"));
-    assert.equal(sent.nodes[0].id, "fill", "the remote graph is the one the lesson is graded against");
+    assert.ok(sent.nodes.some((n: { label: string }) => n.label === "fill()"), "the local map is the one the lesson is graded against");
     // No panel here: the map goes to current.json for the plugin's pane (hooks/register.tsx).
     const mapPath = join(home, "maps", "current.json");
     const atStart = JSON.parse(readFileSync(mapPath, "utf8"));
-    assert.deepEqual([atStart.lesson, atStart.title, atStart.communities.length], [LESSON_ID, "acme/app #12", 1]);
+    assert.deepEqual([atStart.lesson, atStart.title], [LESSON_ID, "acme/app #12"]);
     assert.match(atStart.svg, /^<svg /);
-    const revealed = await new Promise<string>((resolve) => {
-      lines.once("line", resolve);
-      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "lesson_reveal", arguments: { lesson: LESSON_ID } } }) + "\n");
-    });
-    assert.doesNotMatch(JSON.parse(revealed).result.content[0].text, /could not be updated|First, their change|different fix that would also work/, "path A: no change of the user's to check, and no alternative graded");
+    const revealed = await call(3, "lesson_reveal", { lesson: LESSON_ID });
+    assert.doesNotMatch(revealed.content[0].text, /could not be updated|First, their change|different fix that would also work/, "path A: no change of the user's to check, and no alternative graded");
     const afterReveal = JSON.parse(readFileSync(mapPath, "utf8"));
-    assert.deepEqual([afterReveal.changed, afterReveal.communities[0].level], [["app/fill.py"], "changed"], "the reveal colours the fix");
-    // The fetched map is cached where graphify keeps its own, and the reveal reads it from there.
-    assert.equal(seen.slice(before).filter((x) => x.url === "/api/harness/graph").length, 1, "the reveal's map came from the cache");
-    assert.ok(readFileSync(join(home, "graph-cache", "0.9.73", REMOTE_SHA, "graph.json"), "utf8").includes("fill()"));
-
-    graphReply = "too-large";
-    before = seen.length;
-    const failed = await call(2);
-    assert.equal(failed.isError, true);
-    assert.match(failed.content[0].text, /too large to send.*pip install graphifyy==0\.9\.73/);
-    assert.ok(!seen.slice(before).some((x) => x.url === "/api/harness/lessons"), "no lesson without a map");
+    assert.deepEqual(afterReveal.changed, ["app/fill.py"], "the reveal colours the fix");
+    assert.ok(afterReveal.communities.some((c: { level: string }) => c.level === "changed"));
+    // Cached under the engine's version and the commit; the site was never asked for a map.
+    const { CODEMAP_VERSION } = await (new Function("p", "return import(p)") as (p: string) => Promise<{ CODEMAP_VERSION: string }>)(pathToFileURL(join(process.cwd(), "harness", "codemap.mjs")).href);
+    assert.ok(readFileSync(join(home, "graph-cache", CODEMAP_VERSION, sha, "graph.json"), "utf8").includes("fill()"));
+    assert.equal(seen.slice(before).filter((x) => x.url === "/api/harness/graph").length, 0);
   } finally {
-    graphReply = "map";
     child.kill();
   }
 });
@@ -703,7 +678,7 @@ test("setup_check: everything that works, and each problem with its fix", async 
   const good = await run(TOKEN);
   assert.match(good, /OK: Signed in to opensrcer as @ada\./);
   assert.match(good, /OK: Today: 2 of 20 lessons, 0 of 5 new code maps/);
-  assert.match(good, /OK: Code maps: opensrcer draws them for you/);
+  assert.match(good, /OK: Code maps: drawn here by archify [0-9a-f]{7}, bundled with opensrcer \(nothing to install\)\./);
   assert.match(good, /All set\./);
   const outsider = await run(OUTSIDER);
   assert.match(outsider, /FIX: This GitHub account doesn't have access .* open the class link .* request access at http:\/\/127\.0\.0\.1:\d+\/join\./i);
@@ -1104,7 +1079,7 @@ test("JSON-RPC edges: a null line is an invalid request and the server keeps goi
   }
 });
 
-test("a README that is a symlink is not uploaded: a cloned repo could point it at ~/.ssh/id_rsa", { skip: graphifyMissing }, async (t) => {
+test("a README that is a symlink is not uploaded: a cloned repo could point it at ~/.ssh/id_rsa", async (t) => {
   const { dir } = fixture();
   const secret = join(mkdtempSync(join(tmpdir(), "opensrcer-secret-")), "id_rsa");
   writeFileSync(secret, "PRIVATE KEY\n");

@@ -7,7 +7,7 @@
   "repository": { "type": "git", "url": "git+https://github.com/rahulp7801/opensrced.git", "directory": "harness" },
   "type": "module",
   "bin": { "opensrcer-mcp": "server.mjs" },
-  "files": ["server.mjs", "graph.mjs", "install.mjs", "views/lesson.html", "README.md"],
+  "files": ["server.mjs", "graph.mjs", "codemap.mjs", "vendor/archify", "install.mjs", "views/lesson.html", "README.md"],
   "engines": { "node": ">=20" },
   "keywords": ["mcp", "open-source", "contributing", "learning", "copilot"]
 }

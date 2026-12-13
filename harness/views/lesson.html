@@ -242,20 +242,20 @@ function stepsView() {
 }
 
 function mapView() {
-  if (state.graph) return [el("p", { class: "muted" }, `graphify's map of the code: ${state.graph.nodes} nodes. Drag to move, scroll to zoom, click a node for its links. Your starting points are blue${state.key ? " and what the fix changed is yellow" : ""}.`)];
+  if (state.graph) return [el("p", { class: "muted" }, `The code map: ${state.graph.nodes} nodes. Drag to move, scroll to zoom, click a node for its links. Your starting points are blue${state.key ? " and what the fix changed is yellow" : ""}.`)];
   if (state.graphFailed) return [el("p", { class: "error", role: "alert" }, state.graphFailed)];
   loadGraph();
-  return [el("p", { class: "muted" }, "Loading graphify's map of the code…")];
+  return [el("p", { class: "muted" }, "Loading the code map…")];
 }
 
-/** graphify's own viewer in a nested sandboxed frame. It lives outside #app so
+/** The map's viewer (harness/codemap.mjs graphHtml) in a nested sandboxed frame. It lives outside #app so
  *  redraws (polls while a grade is pending) don't reload a large layout; it
  *  reloads only when the graph's colours change. */
 function showMap() {
   const box = document.getElementById("map");
   box.hidden = state.tab !== "map" || !state.graph;
   if (box.hidden || box.dataset.version === String(state.graphVersion)) return;
-  const frame = el("iframe", { title: "Code map from graphify", sandbox: "allow-scripts", class: "map" });
+  const frame = el("iframe", { title: "Code map", sandbox: "allow-scripts", class: "map" });
   frame.srcdoc = state.graph.html;
   box.replaceChildren(frame);
   box.dataset.version = String(state.graphVersion);

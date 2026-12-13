@@ -31,7 +31,6 @@ The first time Copilot uses opensrcer, VS Code asks whether to trust the opensrc
 ## Settings
 
 - `opensrcer.url`: the opensrcer site (default https://opensrced.vercel.app).
-- `opensrcer.graphPython`: optional, a Python with [graphify](https://pypi.org/project/graphifyy/) to draw maps on your machine. Empty: opensrcer draws them for you.
 
 ## What it sends
 

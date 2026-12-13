@@ -228,8 +228,11 @@ export function graphHtml(graph) {
     nodes = files;
     links = [...sums].map(([k, weight]) => { const [source, target] = k.split("\0"); return { source, target, relation: "depends", weight }; });
   }
+  // Each node's links: the overlays label the busiest first (graph.mjs withOverlay).
+  const degree = new Map();
+  for (const l of links) for (const id of [l.source, l.target]) degree.set(id, (degree.get(id) ?? 0) + 1);
   const data = JSON.stringify({
-    nodes: nodes.map((n) => ({ id: n.id, label: n.label, title: n.source_file ? `${n.source_file}:${String(n.source_location).replace(/^L/, "")}` : n.label, color: PALETTE[n.community % PALETTE.length], shape: "dot", size: isFile(n) ? 10 : 6 })),
+    nodes: nodes.map((n) => ({ id: n.id, degree: degree.get(n.id) ?? 0, label: n.label, title: n.source_file ? `${n.source_file}:${String(n.source_location).replace(/^L/, "")}` : n.label, color: PALETTE[n.community % PALETTE.length], shape: "dot", size: isFile(n) ? 10 : 6 })),
     edges: links.map((l) => ({ from: l.source, to: l.target, title: l.relation, arrows: "to", width: Math.min(1 + Math.log2(l.weight ?? 1), 4) })),
   }).replace(/</g, "\\u003c");
   return `<!doctype html>

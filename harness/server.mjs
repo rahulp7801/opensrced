@@ -16,7 +16,6 @@
 //   OPENSRCER_TOKEN  a harness token from https://opensrced.vercel.app/account
 //   OPENSRCER_URL    defaults to https://opensrced.vercel.app
 //   OPENSRCER_HOME   where lessons' local data lives (default ~/.opensrcer)
-//   OPENSRCER_GRAPH_PYTHON  a Python with graphify for the code map (default: python)
 //   OPENSRCER_MAP_DIR       where the lesson map for the editor's map pane is written (the plugin and the VS Code extension set it)
 //   OPENSRCER_CLIENT        "vscode-extension" when the VS Code extension runs it (changes how sign-in is explained)
 
@@ -27,8 +26,9 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { gunzipSync, gzipSync } from "node:zlib";
-import { graphify, GraphifyError, GraphifyMissing, GRAPHIFY_INSTALL, GRAPHIFY_VERSION, lessonMapData, localGraphifyVersion, overlayLevels, withOverlay, fileMapHtml, TEST_FILE, diffFiles } from "./graph.mjs";
+import { gzipSync } from "node:zlib";
+import { buildCodeMap, CodeMapError, CODEMAP_VERSION, ARCHIFY_COMMIT } from "./codemap.mjs";
+import { lessonMapData, overlayLevels, withOverlay, fileMapHtml, TEST_FILE, diffFiles } from "./graph.mjs";
 
 const VERSION = "0.3.38";
 const BASE = (process.env.OPENSRCER_URL || "https://opensrced.vercel.app").replace(/\/+$/, "");
@@ -88,7 +88,7 @@ const STEPS = ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "explain-it", "s1
 // MCP Apps (SEP-1865).
 const UI_EXTENSION = "io.modelcontextprotocol/ui";
 const UI_MIME = "text/html;profile=mcp-app";
-/** graphify's map loads vis-network from here (the site's graph.html does too). */
+/** The map's viewer loads vis-network from here (codemap.mjs VIS_NETWORK; the site's does too). */
 const UI_RESOURCE_DOMAINS = ["https://unpkg.com"];
 /** The largest graph sent with a lesson (lib/harness-lessons.ts GRAPH_GZ_MAX). */
 const GRAPH_GZ_MAX = 4_000_000;
@@ -387,46 +387,18 @@ async function diffOf(dir, { stage, base = "HEAD" }) {
 
 // ── Lessons: the code map ──────────────────────────────────────────────
 
-/** graphify's map of the checkout: built here when graphify is installed,
- *  else the same graphify map of the upstream repository from opensrcer
- *  (POST /api/harness/graph), so a user needs nothing but Node. There is
- *  no lesson without a map: when neither works, this throws. */
+/** archify's map of the checkout's commit (harness/codemap.mjs), built here on Node alone.
+ *  There is no lesson without a map: when it can't be built, this throws. */
 const GRAPH_CACHE = join(HOME, "graph-cache");
-/** Where graphify(top, GRAPH_CACHE) keeps a commit's map: the fetched map and a lesson's map read the same place. */
-const graphCache = (sha) => join(GRAPH_CACHE, GRAPHIFY_VERSION, String(sha).toLowerCase());
+/** Where buildCodeMap(top, GRAPH_CACHE) keeps a commit's map: a lesson's later steps read it there. */
+const graphCache = (sha) => join(GRAPH_CACHE, CODEMAP_VERSION, String(sha).toLowerCase());
 
-async function codeMap(top, repo) {
-  try { return { ...(await graphify(top, GRAPH_CACHE)), remote: false }; }
+async function codeMap(top) {
+  try { return await buildCodeMap(top, GRAPH_CACHE); }
   catch (error) {
-    if (error instanceof GraphifyMissing) return remoteMap(repo);
-    if (error instanceof GraphifyError) throw new ToolError(error.message);
+    if (error instanceof CodeMapError) throw new ToolError(error.message);
     throw error;
   }
-}
-
-async function remoteMap(repo) {
-  if (!TOKEN) throw new ToolError(NO_TOKEN);
-  let res;
-  try {
-    // A first build of a repository takes up to ~4 minutes; later ones are served from the shared store.
-    res = await fetch(`${BASE}/api/harness/graph`, { method: "POST", headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ repo }), signal: AbortSignal.timeout(300_000) });
-  } catch (error) {
-    throw new ToolError(`Could not get the code map from ${BASE}: ${error instanceof Error ? error.message : error}. Or install graphify locally: ${GRAPHIFY_INSTALL}`);
-  }
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new ToolError(`${typeof body.error === "string" ? body.error : `opensrcer answered ${res.status} for the code map.`} Or install graphify locally: ${GRAPHIFY_INSTALL}`);
-  }
-  const stored = JSON.parse(gunzipSync(Buffer.from(await res.arrayBuffer()), { maxOutputLength: 160_000_000 }).toString("utf8"));
-  const sha = String(stored.revision ?? "");
-  // Cached like a local build of the same commit (graphify's output for it is the same).
-  if (/^[0-9a-f]{40}$/i.test(sha)) {
-    const cache = graphCache(sha);
-    mkdirSync(cache, { recursive: true });
-    writeFileSync(join(cache, "graph.json"), JSON.stringify(stored.graph));
-    writeFileSync(join(cache, "graph.html"), stored.html);
-  }
-  return { graph: stored.graph, html: stored.html, sha, cached: false, remote: true };
 }
 
 /** The lesson's map: the commit it was started on, from the cache, else built or fetched again. */
@@ -435,7 +407,7 @@ async function lessonMap(local) {
   if (cache && existsSync(join(cache, "graph.json")) && existsSync(join(cache, "graph.html"))) {
     return { graph: JSON.parse(readFileSync(join(cache, "graph.json"), "utf8")), html: readFileSync(join(cache, "graph.html"), "utf8") };
   }
-  return codeMap(local.dir, local.repo);
+  return codeMap(local.dir);
 }
 
 /** The lesson's map and its colours: the user's s7 starting points, and
@@ -545,11 +517,7 @@ async function setupCheck(dir) {
     }
   }
 
-  const python = process.env.OPENSRCER_GRAPH_PYTHON || "python";
-  const graphifyVersion = await localGraphifyVersion(python);
-  ok(graphifyVersion === GRAPHIFY_VERSION ? `Code maps: drawn here with graphify ${GRAPHIFY_VERSION} (${python}).`
-    : graphifyVersion ? `Code maps: opensrcer draws them for you (graphify ${graphifyVersion} in ${python} isn't the ${GRAPHIFY_VERSION} opensrcer uses, so it's left alone).`
-    : "Code maps: opensrcer draws them for you (nothing to install).");
+  ok(`Code maps: drawn here by archify ${ARCHIFY_COMMIT.slice(0, 7)}, bundled with opensrcer (nothing to install).`);
   const ghSignedIn = await run("gh", ["auth", "status"], { encoding: "utf8", timeout: 20_000 }).then(() => true, () => false);
   ok(ghSignedIn ? "GitHub: issues are read with your gh sign-in." : "GitHub: opensrcer reads issues for you (gh is optional).");
 
@@ -655,7 +623,7 @@ async function callTool(name, args) {
     // not the issue: the graders see those replies too.
     const said = issue ? await maintainerReplies(repo, args.issue) : [];
     const issueBody = said?.length ? `${issue.body}\n\n## The maintainers' replies\n\n${said.join("\n\n")}` : issue?.body ?? "";
-    const built = await codeMap(top, repo);
+    const built = await codeMap(top);
     const graphGz = gzipSync(JSON.stringify(built.graph)).toString("base64");
     // A graph too big to send is still the panel's map; the steps then grade without it.
     const sendGraph = graphGz.length <= GRAPH_GZ_MAX;
@@ -667,7 +635,7 @@ async function callTool(name, args) {
     const start = (await git(top, ["rev-parse", "HEAD"])).trim();
     writeFileSync(lessonFile(L.id), JSON.stringify({ id: L.id, repo, dir: top, sha: built.sha, start }));
     const communities = new Set(built.graph.nodes.map((n) => n.community)).size;
-    const map = `Code map (graphify${built.remote ? " on opensrcer, upstream" : ""}, commit ${built.sha.slice(0, 7)}${built.cached ? ", cached" : ""}): ${built.graph.nodes.length} nodes in ${communities} communities.${sendGraph ? "" : " It is too large to send, so steps s1, s3 and s7 are graded without it."}`;
+    const map = `Code map (archify, commit ${built.sha.slice(0, 7)}${built.cached ? ", cached" : ""}): ${built.graph.nodes.length} nodes in ${communities} communities.${sendGraph ? "" : " It is too large to send, so steps s1, s3 and s7 are graded without it."}`;
     const file = await mapForPane(L.id);
     const unread = said === null ? "\n(Couldn't read the issue's replies, so the graders see the issue without them: tell the user about any requirement a maintainer set there.)" : "";
     // A closed issue still teaches (its fix is known), but there's nothing to contribute from it: say so up front.

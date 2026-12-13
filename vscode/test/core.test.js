@@ -34,7 +34,7 @@ test("siteUrl: default, trailing slash, https, localhost http", () => {
 });
 
 test("serverLaunch runs VS Code's runtime as Node, with the token and map folder", () => {
-  const l = serverLaunch({ execPath: "/vs/code", serverPath: "/ext/server/server.mjs", token: GOOD, url: "https://x.org", mapDir: "/g/maps", graphPython: "" });
+  const l = serverLaunch({ execPath: "/vs/code", serverPath: "/ext/server/server.mjs", token: GOOD, url: "https://x.org", mapDir: "/g/maps" });
   assert.equal(l.command, "/vs/code");
   assert.deepEqual(l.args, ["/ext/server/server.mjs"]);
   assert.equal(l.env.ELECTRON_RUN_AS_NODE, "1");
@@ -44,10 +44,9 @@ test("serverLaunch runs VS Code's runtime as Node, with the token and map folder
   assert.equal("OPENSRCER_GRAPH_PYTHON" in l.env, false);
 });
 
-test("serverLaunch without a token removes an inherited one; graphPython is passed when set", () => {
-  const l = serverLaunch({ execPath: "e", serverPath: "s", token: "", url: "u", mapDir: "m", graphPython: "/py" });
+test("serverLaunch without a token removes an inherited one", () => {
+  const l = serverLaunch({ execPath: "e", serverPath: "s", token: "", url: "u", mapDir: "m" });
   assert.equal(l.env.OPENSRCER_TOKEN, null);
-  assert.equal(l.env.OPENSRCER_GRAPH_PYTHON, "/py");
 });
 
 test("describeMe: signed in, rejected, no access, other", () => {
@@ -140,7 +139,8 @@ test("mapIsMine: only the window whose folders hold the lesson (its checkout or 
   assert.equal(mapIsMine(map([app.toUpperCase()]), [app], "linux"), app.toUpperCase() === app, "elsewhere case counts");
 });
 
-test("the site URL and the graph Python are machine settings: a cloned repo's .vscode/settings.json can't send the token elsewhere or pick the binary", () => {
+test("the site URL is a machine setting: a cloned repo's .vscode/settings.json can't send the token elsewhere", () => {
   const props = require("../package.json").contributes.configuration.properties;
-  for (const key of ["opensrcer.url", "opensrcer.graphPython"]) assert.equal(props[key].scope, "machine", key);
+  assert.equal(props["opensrcer.url"].scope, "machine");
+  assert.deepEqual(Object.keys(props), ["opensrcer.url"], "every setting is machine-scoped");
 });

@@ -9,13 +9,7 @@ The website is only needed once, to sign in and make a token; your lessons and c
 
 ## Install
 
-Lessons draw their code map with [graphify](https://pypi.org/project/graphifyy/), the same graph the site uses. Nothing to install: without graphify on your machine, the map of the project's upstream commit comes from opensrcer (a big project's first map takes a few minutes; after that it's shared). To map your own checkout locally instead, install it (Python 3.10+):
-
-```sh
-pip install graphifyy==0.9.73
-```
-
-If it lives in a virtualenv, set `OPENSRCER_GRAPH_PYTHON` to that Python (e.g. `~/.venvs/graph/bin/python`).
+Lessons draw their code map on your machine with [archify](https://github.com/tt-a1i/archify)'s code analysis, bundled with opensrcer: nothing to install beyond Node and git. It reads Python, JavaScript/TypeScript and Java; in other languages the map shows the project's files.
 
 ### Claude Code
 
@@ -81,13 +75,13 @@ Ask your agent to help you contribute to a repository, or to teach you an issue.
 
 Ask your agent to "check my opensrcer setup" (in Claude Code: `/opensrcer:setup`). It checks the token, your account's access, git, the code map and GitHub, and says how to fix each problem.
 
-If your editor runs agents in a sandbox (for example VS Code's [agent sandboxing](https://code.visualstudio.com/docs/agents/run/agent-sandboxing), which can apply to MCP servers too), opensrcer needs: network access to `opensrced.vercel.app` and `api.github.com`, write access to `~/.opensrcer` and the temp folder, and permission to run `git` (and `python`, if you use graphify locally).
+If your editor runs agents in a sandbox (for example VS Code's [agent sandboxing](https://code.visualstudio.com/docs/agents/run/agent-sandboxing), which can apply to MCP servers too), opensrcer needs: network access to `opensrced.vercel.app` and `api.github.com`, write access to `~/.opensrcer` and the temp folder, and permission to run `git` and Node (the code map runs as a Node child process).
 
 ## What it sends
 
 - **Profiles and PR checks:** the repository name, and the draft's facts (title, description, changed paths, line counts). No code.
 - **Issues (`find_issues`, `read_issue`):** the repository name and the issue number. The site reads them from GitHub; nothing of yours is sent.
-- **Lessons:** the issue's title and text, the project's README, graphify's graph of the checkout (files, functions, classes and how they connect; not their code), your answers, and the fix's diff from your agent's hidden worktree (or, on path B, your own change). They are stored with the lesson on your account.
+- **Lessons:** the issue's title and text, the project's README, the code map of the checkout (files, functions, classes and how they connect; not their code), your answers, and the fix's diff from your agent's hidden worktree (or, on path B, your own change). They are stored with the lesson on your account.
 - **Never:** prompts, secrets, or anything outside the checkout you point it at.
 
-graphify runs on your machine, on a throwaway copy of the commit; its output stays there (`~/.opensrcer/graph-cache`) for the panel and the pane. Your agent grades your answers, so the grades are as strict as the rubric it's given. A token can do only what your account can, and stops working the moment you revoke it or lose access.
+The map is drawn on your machine, from a throwaway copy of the commit; its output stays there (`~/.opensrcer/graph-cache`) for the panel and the pane. Your agent grades your answers, so the grades are as strict as the rubric it's given. A token can do only what your account can, and stops working the moment you revoke it or lose access.

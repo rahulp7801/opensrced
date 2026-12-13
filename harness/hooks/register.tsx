@@ -24,7 +24,7 @@ const LESSON_TOOLS = "mcp__plugin_opensrcer_opensrcer__lesson_";
 // Change the tag when LessonMap's fields change: it declines what an earlier version stored.
 const map = atom({ plugin: "opensrcer", key: "map" } as const, null, { shape: "map-2" });
 
-const LEGEND = "graphify's map of the code: dots are functions, classes and files, coloured by community until the lesson starts colouring. Blue: your starting points. Yellow: changed by the fix. Grey: not looked at yet.";
+const LEGEND = "The code map: dots are functions, classes and files, coloured by file until the lesson starts colouring. Blue: your starting points. Yellow: changed by the fix. Grey: not looked at yet.";
 /** Cell colours (0x00RRGGBB); grey is lighter than the SVG's to read on a dark terminal. */
 const CELL: Record<MapLevel, number> = { unseen: 0x8a8a8a, explored: 0x4e79a7, changed: 0xedc948 };
 const DEFAULT = 0x01000000;

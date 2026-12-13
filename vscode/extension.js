@@ -29,7 +29,7 @@ async function activate(context) {
   const token = async () => (await context.secrets.get(SECRET)) || "";
 
   async function definition() {
-    const launch = serverLaunch({ execPath: process.execPath, serverPath, token: await token(), url: url(), mapDir, graphPython: settings().get("graphPython") });
+    const launch = serverLaunch({ execPath: process.execPath, serverPath, token: await token(), url: url(), mapDir });
     return new vscode.McpStdioServerDefinition("opensrcer", launch.command, launch.args, launch.env, version);
   }
 

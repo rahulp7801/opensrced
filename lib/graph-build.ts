@@ -1,7 +1,7 @@
 // Optional code-review-graph (CRG) helpers. Graph BUILDS go through
-// lib/graph-worker.ts (disposable clone, symlinks removed, `python -I`): the
-// in-place builder that used to live here ran `python -c` inside the clone, so
-// a repository-committed graphify/ or code_review_graph/ package executed on
+// lib/graph-worker.ts (disposable clone, links removed, archify with no
+// secrets): the in-place builder that used to live here ran `python -c` inside
+// the clone, so a repository-committed code_review_graph/ package executed on
 // the host. CRG queries run lib/crg-*.py from the app directory, not the clone.
 
 import { existsSync } from "node:fs";

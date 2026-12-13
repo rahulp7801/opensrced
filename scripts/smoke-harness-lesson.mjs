@@ -7,14 +7,13 @@
 //     ↑ MCP Apps (postMessage)
 //   the real lesson panel (harness/views/lesson.html) in Chromium, inside a
 //   minimal host page that sandboxes it under the spec's default CSP plus
-//   the domains the resource declares, with graphify's real map in its Map tab
+//   the domains the resource declares, with the real code map in its Map tab
 //
 // This script plays the host and the agent: it starts the lesson, writes the
 // hidden fix in a separate worktree, and when the panel asks for a grade it
 // answers with a verdict, as the contributor's agent would after reading
-// the rubric. Run after `npm test` (it needs .test-build), with graphify
-// installed (requirements-graph.txt; OPENSRCER_GRAPH_PYTHON picks the Python)
-// and `npx playwright install chromium`. SMOKE_SHOTS=<dir> saves screenshots.
+// the rubric. Run after `npm test` (it needs .test-build), with
+// `npx playwright install chromium`. SMOKE_SHOTS=<dir> saves screenshots.
 
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
@@ -121,7 +120,7 @@ assert.equal(view.mimeType, "text/html;profile=mcp-app");
 
 // ── The host page: the panel in a sandboxed iframe under the default CSP ──
 // The spec's default CSP, widened only by the domains the resource declares
-// (graphify's viewer loads vis-network from unpkg), as a host must.
+// (the map's viewer loads vis-network from unpkg), as a host must.
 const domains = (view._meta?.ui?.csp?.resourceDomains ?? []).join(" ");
 assert.equal(domains, "https://unpkg.com");
 const CSP = `default-src 'none'; script-src 'self' 'unsafe-inline' ${domains}; style-src 'self' 'unsafe-inline' ${domains}; img-src 'self' data: ${domains}; font-src ${domains}; media-src 'self' data:; connect-src 'none';`;
@@ -225,13 +224,13 @@ try {
   await next.getByRole("button", { name: "Submit" }).click();
   await panel.getByText("Lesson done.").waitFor();
 
-  // The map: graphify's own viewer, recoloured by the lesson (the site's overlay).
+  // The map: its own viewer (harness/codemap.mjs), recoloured by the lesson (the site's overlay).
   await panel.getByRole("tab", { name: "Map" }).click();
-  const map = panel.frameLocator('iframe[title="Code map from graphify"]');
+  const map = panel.frameLocator('iframe[title="Code map"]');
   await map.getByText("your starting points").waitFor({ timeout: 60_000 });
   await map.getByText("changed by the fix").waitFor();
   const colours = await map.locator("body").evaluate(() => Object.fromEntries(nodesDS.get().map((n) => [n.id, n.color?.background])));
-  // Every node keeps graphify's community colour; the lesson sets how bright it is (harness/graph.mjs withOverlay).
+  // Every node keeps its community colour; the lesson sets how bright it is (harness/graph.mjs withOverlay).
   const alphaOf = (c) => Number(/^rgba\(\d+,\d+,\d+,([\d.]+)\)$/.exec(String(c))?.[1]);
   assert.equal(alphaOf(colours.app_fill), 1, `a file the fix changed is at full strength (${colours.app_fill})`);
   assert.equal(alphaOf(colours.app_core), 0.45, `after the reveal, a starting point the fix doesn't change steps back (${colours.app_core})`);

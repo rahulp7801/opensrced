@@ -22,7 +22,7 @@ FROM node:24-bookworm-slim@sha256:0e0ff40c39bc087845bfb27465a0df4ea419520094bc35
 
 # git       — clone, worktree, apply (the whole PR pipeline)
 # patch     — GNU patch, the last tier of the diff-apply ladder
-# python3   — graphify runtime used by repository graph generation
+# python3   — the optional code-review-graph helpers (lib/crg-*.py)
 # ca-certs  — HTTPS to github.com and the model APIs
 RUN apt-get update && apt-get install -y --no-install-recommends \
       git patch python3 python3-venv ca-certificates curl gnupg \
@@ -68,11 +68,6 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-# Keep graph dependencies isolated and identical to the Vercel worker image.
-COPY requirements-graph.txt ./
-RUN python3 -m venv /opt/graph \
-    && /opt/graph/bin/python -m pip install --no-cache-dir -r requirements-graph.txt
-ENV OPENSRCER_GRAPH_PYTHON=/opt/graph/bin/python
 
 # The MCP server is a separate package with its own deps and build. Without
 # dist/server.js every agentic dispatch fails at startup, so it is built here

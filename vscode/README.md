@@ -34,4 +34,4 @@ The first time Copilot uses opensrcer, VS Code asks whether to trust the opensrc
 
 ## What it sends
 
-The issue, the project's README, graphify's map of the code (file, function and class names and how they connect, not the code itself), your answers, and the fix's diff. Never your prompts, secrets, or anything outside the project folder you're working in.
+The issue, the project's README, the code map (file, function and class names and how they connect, not the code itself), your answers, and the fix's diff. Never your prompts, secrets, or anything outside the project folder you're working in.

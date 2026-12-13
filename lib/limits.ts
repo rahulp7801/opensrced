@@ -48,7 +48,7 @@ export function agentLimits(kind: "fast" | "full" | "exec") {
   };
 }
 
-/** Repository graph build (graphify) wall clock. */
+/** Repository code map build (archify) wall clock. */
 export function graphLimits() {
   return { timeoutMs: num("OPENSRCER_GRAPH_TIMEOUT_MS", 240_000) };
 }

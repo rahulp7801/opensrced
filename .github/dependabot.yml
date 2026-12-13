@@ -35,29 +35,6 @@ updates:
       - dependency-name: web-tree-sitter
         versions: [">=0.23.0"]
 
-  - package-ecosystem: pip
-    directory: /
-    schedule:
-      interval: weekly
-    # Let a fresh release age a week first; a hijacked package is usually
-    # caught and yanked within days.
-    cooldown:
-      default-days: 7
-    groups:
-      graph-dependencies:
-        patterns: ["*"]
-        update-types: ["minor", "patch"]
-    ignore:
-      # graphifyy currently declares tree-sitter>=0.23,<0.26.
-      - dependency-name: tree-sitter
-        versions: [">=0.26.0"]
-      # The production image is Python 3.11; NumPy 2.5 requires 3.12+.
-      - dependency-name: numpy
-        versions: [">=2.5.0"]
-      # networkx 3.7 also requires Python 3.12+.
-      - dependency-name: networkx
-        versions: [">=3.7"]
-
   - package-ecosystem: docker
     directory: /
     schedule:

@@ -1,5 +1,5 @@
 // GET /api/graph/[owner]/[repo]/viz
-// Serves the graphify-generated graph.html for iframe embedding. With ?map=1
+// Serves the code map's graph.html (harness/codemap.mjs) for iframe embedding. With ?map=1
 // and OPENSRCER_RECORD, recoloured as the caller's project map (PLAN §9.4).
 
 import { NextRequest } from "next/server";
@@ -81,7 +81,7 @@ export async function GET(
     return graphHtmlResponse(fallbackHtml);
   }
 
-  // CRG-only repo — no graphify output at all, but graph.db exists
+  // CRG-only repo — no code map at all, but graph.db exists
   if (hasCrg(owner, repo)) {
     const crgHtml = `<!DOCTYPE html>
 <html><head><style>
@@ -129,13 +129,13 @@ export async function HEAD(
 
   if (cloudExecution()) {
     const stored = await hasStoredGraph(userId, `${owner}/${repo}`);
-    return new Response(null, { status: stored ? 200 : 404, headers: { "X-Graph-Engine": "graphify", "Cache-Control": "private, no-store" } });
+    return new Response(null, { status: stored ? 200 : 404, headers: { "X-Graph-Engine": "archify", "Cache-Control": "private, no-store" } });
   }
-  const hasGraphify = existsSync(graphHtmlPath(owner, repo)) || existsSync(graphJsonPath(owner, repo));
+  const hasMap = existsSync(graphHtmlPath(owner, repo)) || existsSync(graphJsonPath(owner, repo));
   const hasCrgData = hasCrg(owner, repo);
 
-  if (hasGraphify || hasCrgData) {
-    const engine = hasGraphify ? "graphify" : "crg";
+  if (hasMap || hasCrgData) {
+    const engine = hasMap ? "archify" : "crg";
     return new Response(null, {
       status: 200,
       headers: { "X-Graph-Engine": engine },

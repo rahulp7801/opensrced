@@ -48,16 +48,6 @@ jobs:
 
       - run: npm ci
 
-      # The harness's code map is graphify's (harness/graph.mjs): its tests
-      # and the lesson smoke run it for real, from the same locked runtime.
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
-        with:
-          python-version: '3.11'
-          cache: pip
-          cache-dependency-path: requirements-graph.txt
-      - name: Install the graph runtime
-        run: python -m pip install -r requirements-graph.txt
-
       # The gate covers what ships. Dev-only tooling is reported separately:
       # GHSA-vfj7-8cjw-p6xm marks every published `braces` (via
       # eslint-config-next -> fast-glob -> micromatch) with no patched release,
@@ -185,19 +175,7 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version: 24
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
-        with:
-          # Match node:24-bookworm-slim in the production image.
-          python-version: '3.11'
-          cache: pip
-          cache-dependency-path: requirements-graph.txt
-      - name: Install and audit graph runtime
-        run: |
-          # Hash-locked: pip refuses unhashed packages in the same command, so
-          # pip-audit installs separately.
-          python -m pip install -r requirements-graph.txt
-          python -m pip install pip-audit==2.10.1
-          python -m pip_audit -r requirements-graph.txt --no-deps --disable-pip
+      # The code map is archify, vendored in harness/vendor: Node and git only.
       - name: Build and validate a real graph
         run: node scripts/smoke-graph.mjs
 

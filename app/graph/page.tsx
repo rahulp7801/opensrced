@@ -20,7 +20,7 @@ type QueryResult = {
 };
 
 type BuildStatus = "idle" | "building" | "ready" | "error";
-type GraphEngine = "graphify" | "crg" | null;
+type GraphEngine = "archify" | "crg" | null;
 
 type BuildMessage = {
   text: string;
@@ -118,7 +118,7 @@ export default function GraphPage() {
       .then((r) => {
         if (!live || !r.ok || sequence !== buildSequence.current || buildRequest.current) return;
         setBuildStatus("ready");
-        setEngine((r.headers.get("X-Graph-Engine") as GraphEngine) ?? "graphify");
+        setEngine((r.headers.get("X-Graph-Engine") as GraphEngine) ?? "archify");
       })
       .catch(() => {});
     return () => {
@@ -260,7 +260,7 @@ export default function GraphPage() {
         }
         if (payload.status === "done") {
           setBuildStatus("ready");
-          setEngine((payload.engine as GraphEngine) ?? "graphify");
+          setEngine((payload.engine as GraphEngine) ?? "archify");
           return;
         }
       }

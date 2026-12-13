@@ -1,11 +1,11 @@
-// Graph traversal and query engine for graphify knowledge graphs.
+// Graph traversal and query engine for the code map (harness/codemap.mjs, archify).
 // All operations are pure JS over the parsed graph.json — zero LLM cost.
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
 
-// ── Types (matching graphify's graph.json schema) ─────────────────────
+// ── Types (the code map's graph.json, in graphify's original schema) ─────────────────────
 
 export interface GraphNode {
   id: string;

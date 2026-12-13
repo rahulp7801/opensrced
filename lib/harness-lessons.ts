@@ -40,7 +40,7 @@ export const HARNESS_RUN = "harness";
 export const ISSUE_TITLE_MAX = 500;
 export const ISSUE_BODY_MAX = 20_000;
 export const README_MAX = 200_000;
-/** The graph arrives as graphify's graph.json (compacted), gzipped, in base64:
+/** The graph arrives as the code map's graph.json (harness/codemap.mjs), gzipped, in base64:
  *  pyjanitor's 4 MB is 0.4 MB that way. These caps bound a function's memory. */
 export const GRAPH_GZ_MAX = 4_000_000;
 export const GRAPH_MAX_BYTES = 64_000_000;
@@ -172,7 +172,7 @@ const relay = (body: unknown) => new Request("http://harness.local/", { method: 
 // ── POST /api/harness/lessons ─────────────────────────────────────────────
 
 /** {repo, issue, mode?, path?, issue_title, issue_body, readme, graph_gz?}:
- *  graph_gz is graphify's graph.json of the checkout, gzipped, in base64. */
+ *  graph_gz is the code map's graph.json of the checkout, gzipped, in base64. */
 /** An issue's title and text. The plugin sends them when it can read GitHub
  *  as the user (gh, GITHUB_TOKEN); otherwise the site reads them with its own
  *  token, so a classroom behind one IP never meets GitHub's anonymous limit. */

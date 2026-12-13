@@ -12,8 +12,8 @@ export function graphHtmlResponse(html: string): Response {
 /** Project-map overlay colours (PLAN §9.4): grey unseen, blue explored, green explained, gold changed. */
 export const MAP_COLORS = { unseen: "#4b4b4b", explored: "#4E79A7", explained: "#59A14F", changed: "#EDC948" } as const;
 
-/** The graphify viz recoloured by what the user has explored, explained and
- *  changed, with a small legend. HTML without graphify's node DataSet (the
+/** The code map's viewer recoloured by what the user has explored, explained and
+ *  changed, with a small legend. HTML without the viewer's node DataSet (the
  *  "too large" pages) comes back unchanged. Node ids come from repository
  *  content, so the JSON is escaped against closing the script tag. */
 export function withMapOverlay(html: string, levels: Map<string, keyof typeof MAP_COLORS>): string {

@@ -104,9 +104,9 @@ function teacherPrompt(repo: string, context: string): string {
 
 async function answerGraph(graph: GraphData, query: string, repo: string, signal: AbortSignal): Promise<Response> {
   const result = routeQuery(graph, query);
-  if (!result.startsWith(FALLBACK_SENTINEL)) return Response.json({ result, cost: 0, engine: "graphify" });
+  if (!result.startsWith(FALLBACK_SENTINEL)) return Response.json({ result, cost: 0, engine: "archify" });
   const key = await resolveAnthropicKey();
-  if (!key) return Response.json({ result: 'Type "help" for free graph commands, or add an Anthropic key for natural-language answers.', cost: 0, engine: "graphify" });
+  if (!key) return Response.json({ result: 'Type "help" for free graph commands, or add an Anthropic key for natural-language answers.', cost: 0, engine: "archify" });
   const impact = impactContext(graph, query);
   const context = ((impact ? `${impact}\n\n` : "") + (queryNeedsFullGraph(query) ? buildFullGraphContext(graph) : buildGraphSummary(graph))).slice(0, 50_000);
   return anthropicStream(key, teacherPrompt(repo, context), query, 2048, signal);

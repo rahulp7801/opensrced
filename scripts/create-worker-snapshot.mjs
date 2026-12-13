@@ -51,8 +51,6 @@ ${(await result.stderr()).slice(-1500)}`);
   // build-essential + python3-dev: target repositories' native builds in the
   // hosted exec VM (OPENSRCER_HOSTED_EXEC); same set as scripts/exec-image.Dockerfile.
   await run('apt-get', ['install', '-y', 'git', 'gh', 'patch', 'curl', 'ca-certificates', 'python3-venv', 'python3-pip', 'python3-dev', 'build-essential'], true);
-  await run('python3', ['-m', 'venv', '/opt/graph'], true);
-  await run('/opt/graph/bin/python', ['-m', 'pip', 'install', '--no-cache-dir', '-r', '/vercel/sandbox/requirements-graph.txt'], true);
   await run('npm', ['ci']);
   await run('npm', ['ci', '--prefix', 'mcp-server']);
   await run('npm', ['run', 'build', '--prefix', 'mcp-server']);
@@ -68,7 +66,7 @@ ${(await result.stderr()).slice(-1500)}`);
   await run('node', ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.test.json']);
   await run('node', ['scripts/smoke-worker-tools.mjs']);
   await run('node', ['scripts/smoke-secret-gate.mjs']);
-  await run('env', ['OPENSRCER_GRAPH_PYTHON=/opt/graph/bin/python', 'node', 'scripts/smoke-graph.mjs']);
+  await run('node', ['scripts/smoke-graph.mjs']);
   // No expiry: OPENSRCER_WORKER_SNAPSHOT_ID pins this image until the next
   // release rebuilds it, and a platform-default expiry would silently break runs.
   const snapshot = await sandbox.snapshot({ expiration: 0 });

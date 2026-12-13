@@ -233,7 +233,7 @@ export const harnessLessonContext = pgTable("harness_lesson_context", {
   issueTitle: text().notNull(),
   issueBody: text().notNull(),
   readme: text().notNull(),
-  graphGz: text(), // lib/graph.ts GraphData from graphify on the checkout, gzipped JSON in base64 (~10x smaller)
+  graphGz: text(), // lib/graph.ts GraphData from the code map (archify) of the checkout, gzipped JSON in base64 (~10x smaller)
   keyDiff: text(),
   keyDiagnosis: text(),
   keyTitle: text(),

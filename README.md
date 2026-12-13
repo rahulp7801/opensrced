@@ -136,7 +136,8 @@ or they write it themselves and it is compared with a fix the agent wrote out
 of sight. Last, they explain it. A leak check keeps the hidden fix's files and
 functions out of the agent's replies until the lesson has pointed the person at
 them. In VS Code with Copilot and in Claude, the lesson is a panel in the chat
-with a code map built by [graphify](https://pypi.org/project/graphifyy/). In
+with a code map built by [archify](https://github.com/tt-a1i/archify)'s code
+analysis (bundled, Node only). In
 Claude Code the map opens in a pane beside the chat, coloured as the lesson
 goes.
 
@@ -397,8 +398,8 @@ An Auth0 Action must place the user's GitHub provider token in that claim. The
 app strips it from the browser-facing profile ([lib/auth0.ts](lib/auth0.ts),
 [lib/auth-session.ts](lib/auth-session.ts)).
 
-For graphs, install `requirements-graph.txt` in a virtual environment and set
-`OPENSRCER_GRAPH_PYTHON` to its Python.
+Code maps need nothing extra: [archify](https://github.com/tt-a1i/archify)'s code
+analysis is vendored in `harness/vendor` and runs on Node.
 
 ### Docker and hosted
 
@@ -454,10 +455,10 @@ CI (`.github/workflows/ci.yml`) has four jobs:
   a running server: `smoke-production`, `smoke-session`, `smoke-browser`,
   `smoke-beginner`, `smoke-review`, `smoke-lists`, `smoke-graph-ui`,
   `smoke-run-page` and `smoke-harness-lesson` (a whole lesson through the real
-  harness server and graphify); the unconfigured-Auth0 smokes; and the
+  harness server and the code map); the unconfigured-Auth0 smokes; and the
   invite-only smoke.
-- **graph**: installs and audits the pinned graph runtime and builds a real
-  graph (`smoke-graph.mjs`).
+- **graph**: builds a real code map with the vendored archify
+  (`smoke-graph.mjs`).
 - **container**: builds the production image, requires a healthy boot, and runs
   `smoke-production` and `smoke-secret-gate` inside it.
 

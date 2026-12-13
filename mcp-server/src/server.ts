@@ -233,14 +233,14 @@ server.tool(
 );
 
 // ── Graph-powered tools (zero LLM cost) ───────────────────────────────
-// These query a graphify knowledge graph built via the /graph UI page.
+// These query the code map (archify, harness/codemap.mjs) built via the /graph UI page.
 // They provide structural codebase understanding: call flows, blast
 // radius, and module overviews. The graph must be pre-built; if missing,
 // the tool returns an actionable error.
 
 server.tool(
   "trace_flow",
-  "Trace execution flow from a function/symbol through its call chain. Uses the graphify knowledge graph (must be built first via the Graph page). Zero LLM cost.",
+  "Trace execution flow from a function/symbol through its call chain. Uses the code map (must be built first via the Graph page). Zero LLM cost.",
   {
     repo: repoArg,
     symbol: z.string().describe("Function or symbol name to trace, e.g. 'handlePayment'."),

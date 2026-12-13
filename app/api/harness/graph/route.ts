@@ -1,5 +1,5 @@
-// POST /api/harness/graph {repo} — graphify's graph of a public repository,
-// for a harness user without graphify installed (harness/server.mjs). Served
+// POST /api/harness/graph {repo} — the code map of a public repository, for
+// harness versions before 0.3.39, which fetched it when graphify wasn't installed (newer ones draw it themselves). Served
 // from the shared store (lib/graph-store.ts: built once per commit for
 // everyone), else built in the graph sandbox like /api/graph/generate.
 // The reply is the stored record as-is: gzipped JSON {graph, html, revision}.
@@ -56,7 +56,7 @@ export async function POST(req: Request) {
   }
   const packed = packGraph(graph);
   if (packed.length > GRAPH_REPLY_MAX) {
-    return Response.json({ error: `${repo}'s code map is too large to send (${Math.round(packed.length / 1e6)} MB). Install graphify locally for this one.` }, { status: 413 });
+    return Response.json({ error: `${repo}'s code map is too large to send (${Math.round(packed.length / 1e6)} MB). Update opensrcer-mcp: it now draws the map on your machine.` }, { status: 413 });
   }
   return new Response(new Uint8Array(packed), { headers: { "content-type": "application/gzip", "cache-control": "private, no-store" } });
 }

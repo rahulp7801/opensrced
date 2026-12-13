@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
-import { mkdtemp, open, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve, relative, isAbsolute } from "node:path";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { childEnv } from "./child-env";
@@ -11,12 +12,9 @@ import type { GraphData, GraphEdge, GraphNode } from "./graph";
 
 const exec = promisify(execFile);
 export type StoredGraph = { graph: GraphData; html: string; revision: string; created_at: string };
-// Measured on Django (7k files): 70 MB raw graph.json, 46.5 MB compacted,
-// 3.1 MB gzipped, ~240 MB heap once parsed, 2.6 MB viewer HTML (graphify
-// aggregates anything over 5,000 nodes into communities). Graph JSON is read
-// server-side only; the browser gets the HTML. These caps leave ~2.5x headroom
-// while bounding function memory.
-const RAW_GRAPH_MAX_BYTES = 192_000_000;
+// Sized when graphify drew the maps (Django, 7k files: 46.5 MB of graph JSON,
+// 3.1 MB gzipped, 2.6 MB viewer HTML); archify's maps of the same repositories
+// are smaller. Graph JSON is read server-side only; the browser gets the HTML.
 export const GRAPH_JSON_MAX_BYTES = 128_000_000;
 const GRAPH_HTML_MAX_BYTES = 16_000_000;
 const RECORD_MAX_BYTES = GRAPH_JSON_MAX_BYTES + GRAPH_HTML_MAX_BYTES;
@@ -84,55 +82,26 @@ export function unpackGraph(data: Buffer): StoredGraph {
   return parseStoredGraph(JSON.parse(gunzipSync(data, { maxOutputLength: RECORD_MAX_BYTES }).toString("utf8")));
 }
 
-/** Keep only the fields the app reads. Graphify's provenance fields
- *  (_origin, context, community_name, ...) roughly double the size. */
-export function compactGraph(raw: GraphData): GraphData {
-  if (!record(raw) || !Array.isArray(raw.nodes) || !Array.isArray(raw.links)) return raw; // parseStoredGraph rejects it
-  return {
-    nodes: raw.nodes.map(({ id, label, community, file_type, source_file, source_location, norm_label }) =>
-      ({ id, label, community, file_type, source_file, source_location, norm_label })),
-    links: raw.links.map(({ source, target, relation, confidence, confidence_score, source_file, source_location, weight }) =>
-      ({ source, target, relation, confidence, confidence_score, source_file, source_location, weight })),
-    ...(raw.hyperedges === undefined ? {} : { hyperedges: raw.hyperedges }),
-  };
-}
-
-async function readLimited(path: string, maxBytes: number): Promise<string> {
-  const file = await open(path, "r");
-  try {
-    if ((await file.stat()).size > maxBytes) throw new Error("Graph exceeds the current size limit.");
-    return file.readFile("utf8");
-  } finally {
-    await file.close();
-  }
-}
+type CodeMap = {
+  mapCheckout: (source: string, work: string, signal?: AbortSignal, timeoutMs?: number) => Promise<GraphData>;
+  graphHtml: (graph: GraphData) => string;
+};
+/** harness/codemap.mjs, the one code map builder (archify) the harness and the site share. Loaded at
+ *  run time from the app's directory: it is ESM, and it runs its vendored archify by file path. */
+const codeMap = () => (new Function("p", "return import(p)") as (p: string) => Promise<CodeMap>)(pathToFileURL(join(process.cwd(), "harness", "codemap.mjs")).href);
 
 export async function buildGraphWorker(repo: string, token: string | null, signal?: AbortSignal, progress: (message: string) => void = () => {}): Promise<StoredGraph> {
   const root = await mkdtemp(join(tmpdir(), "opensrcer-graph-"));
   const source = join(root, "repo");
-  const output = join(root, "output");
-  const env = childEnv({ GRAPHIFY_OUT: output });
+  const env = childEnv({});
   try {
     progress("Cloning repository...");
     await exec("git", [...gitAuthArgs(token), "clone", "--depth=1", `https://github.com/${repo}.git`, source], { env, signal, timeout: 60_000, maxBuffer: 1_000_000, windowsHide: true });
     const { stdout } = await exec("git", ["-C", source, "rev-parse", "HEAD"], { env, signal, timeout: 10_000, windowsHide: true });
-    // Never let repository links redirect the parser to host files. The clone is disposable.
-    const { stdout: entries } = await exec("git", ["-C", source, "ls-files", "--stage", "-z"], { env, signal, timeout: 30_000, maxBuffer: 10_000_000, windowsHide: true });
-    for (const entry of entries.split("\0")) {
-      if (!entry.startsWith("120000 ")) continue;
-      const target = resolve(source, entry.slice(entry.indexOf("\t") + 1));
-      const rel = relative(source, target);
-      if (!rel || rel.startsWith("..") || isAbsolute(rel)) throw new Error("Unsafe source link path");
-      await rm(target, { force: true });
-    }
-    progress("Parsing source and building graph...");
-    // Isolated Python import mode prevents a repository's graphify.py from
-    // shadowing the installed package. No provider or GitHub key enters Python.
-    await exec(process.env.OPENSRCER_GRAPH_PYTHON || "python", ["-I", "-m", "graphify", "update", "."], { cwd: source, env, signal, timeout: graphLimits().timeoutMs, maxBuffer: 1_000_000, windowsHide: true });
-    const jsonPath = join(output, "graph.json");
-    const htmlPath = join(output, "graph.html");
-    const graph = compactGraph(JSON.parse(await readLimited(jsonPath, RAW_GRAPH_MAX_BYTES)) as GraphData);
-    const result = { graph, html: await readLimited(htmlPath, GRAPH_HTML_MAX_BYTES), revision: stdout.trim(), created_at: new Date().toISOString() };
-    return parseStoredGraph(result);
+    progress("Reading the code...");
+    // The clone's links are removed first; archify gets no tokens (codemap.mjs archifyEnv).
+    const { mapCheckout, graphHtml } = await codeMap();
+    const graph = await mapCheckout(source, root, signal, graphLimits().timeoutMs);
+    return parseStoredGraph({ graph, html: graphHtml(graph), revision: stdout.trim(), created_at: new Date().toISOString() });
   } finally { await rm(root, { recursive: true, force: true }); }
 }

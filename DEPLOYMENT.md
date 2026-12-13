@@ -238,7 +238,6 @@ npm --prefix mcp-server ci
 npm --prefix mcp-server run build
 npm --prefix mcp-server audit --audit-level=high
 npm run build
-python -m pip install -r requirements-graph.txt
 node scripts/smoke-graph.mjs
 # In another terminal, with Auth0 configured:
 npm start -- --port 3100

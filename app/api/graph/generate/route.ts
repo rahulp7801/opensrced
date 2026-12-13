@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
   try { cached = !body.force && await hasStoredGraph(userId, repo); }
   catch { return Response.json({ error: "Graph storage is unavailable." }, { status: 503 }); }
   if (cached) {
-    return new Response(`data: ${JSON.stringify({ status: "done", message: "Using cached graph.", owner, repo: name, engine: "graphify" })}\n\n`, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store" } });
+    return new Response(`data: ${JSON.stringify({ status: "done", message: "Using cached graph.", owner, repo: name, engine: "archify" })}\n\n`, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store" } });
   }
   let release: () => void | Promise<void>;
   try { release = cloudExecution() ? await reserveCloudSlot("graph", 2, 5.5 * 60_000, userId) : reserveSlot("graph", 2); }
@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
         const graph = cloudExecution() ? await buildCloudGraph(repo, token, signal, progress, release) : await buildGraphWorker(repo, token, signal, progress);
         progress("Saving graph...");
         await saveStoredGraph(userId, repo, graph, access);
-        send({ status: "done", message: `Built ${graph.graph.nodes.length} nodes and ${graph.graph.links.length} edges.`, owner, repo: name, engine: "graphify" });
+        send({ status: "done", message: `Built ${graph.graph.nodes.length} nodes and ${graph.graph.links.length} edges.`, owner, repo: name, engine: "archify" });
       } catch {
         send({ error: signal.aborted ? "Graph build timed out. Try a smaller repository." : "Graph build failed or exceeded its limits. Check the graph runtime and try a smaller repository." });
       } finally {

@@ -20,18 +20,9 @@ export async function hasBin(cmd: string): Promise<boolean> {
   }
 }
 
-export async function hasGraphRuntime(cmd = process.env.OPENSRCER_GRAPH_PYTHON ?? "python"): Promise<boolean> {
-  try {
-    await exec(cmd, ["-I", "-c", "import graphify"], {
-      timeout: 3000,
-      maxBuffer: 64 * 1024,
-      windowsHide: true,
-      env: childEnv(),
-    });
-    return true;
-  } catch {
-    return false;
-  }
+/** The code map's engine: archify, vendored with the harness (harness/codemap.mjs runs it on Node). */
+export async function hasGraphRuntime(root = process.cwd()): Promise<boolean> {
+  return access(join(root, "harness", "vendor", "archify", "modules", "code-analysis", "bin", "check.mjs")).then(() => true, () => false);
 }
 
 async function probeDependencies() {

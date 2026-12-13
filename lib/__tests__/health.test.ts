@@ -33,5 +33,6 @@ test("failed probes can retry and expired probes refresh", async () => {
 test("binary probes report present and missing executables", async () => {
   assert.equal(await hasBin(process.execPath), true);
   assert.equal(await hasBin("opensrcer-nonexistent-tool"), false);
-  assert.equal(await hasGraphRuntime("opensrcer-nonexistent-tool"), false);
+  assert.equal(await hasGraphRuntime("opensrcer-nonexistent-dir"), false);
+  assert.equal(await hasGraphRuntime(), true, "the vendored archify ships with the app");
 });

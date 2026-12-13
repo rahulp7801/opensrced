@@ -1,0 +1,262 @@
+// The code map: archify's code analysis (github.com/tt-a1i/archify, vendored in
+// vendor/archify by scripts/vendor-archify.mjs) on a disposable clone of the commit,
+// turned into the graph every consumer reads (lib/graph.ts GraphData): files,
+// classes and functions as nodes; contains, method, imports_from and calls as links;
+// one community per file. The harness, the site (lib/graph-worker.ts) and the hosted
+// worker all build it here, on Node alone: no Python, no model.
+//
+// archify reads Python, JavaScript/TypeScript and Java without any other tool. A
+// repository in another language gets a map of its files only.
+
+import { execFile } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
+const VENDOR = fileURLToPath(new URL("./vendor/archify/", import.meta.url));
+const CHECK = join(VENDOR, "modules", "code-analysis", "bin", "check.mjs");
+export const ARCHIFY_COMMIT = JSON.parse(readFileSync(join(VENDOR, "archify.json"), "utf8")).commit;
+// Bump CONVERTER when toGraph's output changes: with archify's commit it keys every cached map.
+const CONVERTER = 1;
+export const CODEMAP_VERSION = `archify-${ARCHIFY_COMMIT.slice(0, 12)}-${CONVERTER}`;
+const TIMEOUT_MS = 15 * 60_000;
+
+/** archify's adapters that need nothing but Node, and the files each reads. */
+export const LANGUAGES = { py: /\.pyi?$/i, ts: /\.(?:[mc]?[jt]s|[jt]sx)$/i, java: /\.java$/i };
+
+export class CodeMapError extends Error {}
+
+/** The map of `top` at its HEAD commit: {graph, html, sha, cached}. Cached under
+ *  `cacheRoot/<CODEMAP_VERSION>/<sha>` when a cacheRoot is given. Throws CodeMapError. */
+export async function buildCodeMap(top, cacheRoot, { signal } = {}) {
+  const sha = (await git(["-C", top, "rev-parse", "HEAD"], signal)).trim();
+  const cache = cacheRoot ? join(cacheRoot, CODEMAP_VERSION, sha) : "";
+  if (cache && existsSync(join(cache, "graph.json")) && existsSync(join(cache, "graph.html"))) {
+    return { graph: JSON.parse(readFileSync(join(cache, "graph.json"), "utf8")), html: readFileSync(join(cache, "graph.html"), "utf8"), sha, cached: true };
+  }
+  const root = mkdtempSync(join(tmpdir(), "opensrcer-map-"));
+  const source = join(root, "repo");
+  try {
+    // The commit, not the working tree: untracked files (node_modules, builds) stay out of it.
+    await git(["clone", "-q", "--shared", top, source], signal, 120_000);
+    const graph = await mapCheckout(source, root, signal);
+    const html = graphHtml(graph);
+    if (cache) {
+      mkdirSync(cache, { recursive: true });
+      writeFileSync(join(cache, "graph.json"), JSON.stringify(graph));
+      writeFileSync(join(cache, "graph.html"), html);
+    }
+    return { graph, html, sha, cached: false };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+/** The graph of a disposable checkout `source` (its links are removed). `work` holds archify's output. */
+export async function mapCheckout(source, work, signal) {
+  const listed = (await git(["-C", source, "ls-files", "--stage", "-z"], signal)).split("\0").filter(Boolean);
+  // Repository links are removed before anything reads the clone: none can point the parser outside it.
+  for (const entry of listed) {
+    if (entry.startsWith("120000 ")) rmSync(join(source, entry.slice(entry.indexOf("\t") + 1)), { force: true });
+  }
+  const files = listed.filter((e) => !e.startsWith("120000 ")).map((e) => e.slice(e.indexOf("\t") + 1));
+  const facts = [];
+  for (const [language, ext] of Object.entries(LANGUAGES)) {
+    if (!files.some((f) => ext.test(f))) continue;
+    facts.push(await analyze(source, language, join(work, `facts-${language}`), signal));
+  }
+  return toGraph(facts, files);
+}
+
+async function analyze(source, language, out, signal) {
+  let stdout;
+  try {
+    // --fail-on never: findings are not failures here; a broken run still says so in its receipt.
+    ({ stdout } = await run(process.execPath, [CHECK, source, "--language", language, "--out", out, "--fail-on", "never", "--json"], { signal, timeout: TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024, windowsHide: true }));
+  } catch (error) {
+    if (error.killed) throw new CodeMapError("The code map took longer than 15 minutes on this checkout.");
+    stdout = error.stdout ?? "";
+    if (!stdout) throw new CodeMapError(`archify failed on the ${language} files: ${String(error.stderr ?? error.message).trim().split("\n").slice(-2).join(" ").slice(0, 400)}`);
+  }
+  let receipt;
+  try { receipt = JSON.parse(stdout); } catch { throw new CodeMapError(`archify's ${language} analysis answered with something other than its receipt.`); }
+  if (receipt.status === "error" || !existsSync(join(out, "raw-facts.json"))) {
+    throw new CodeMapError(`archify could not analyze the ${language} files: ${receipt.diagnostics?.[0]?.message ?? receipt.status}`.slice(0, 500));
+  }
+  const facts = JSON.parse(readFileSync(join(out, "raw-facts.json"), "utf8"));
+  // The source text is the bulk of the facts and nothing below reads it.
+  for (const f of facts.files ?? []) delete f.sourceText;
+  return facts;
+}
+
+/** graphify's id style: the path without its extension, then the name, lowercased, `_` between. */
+const slug = (s) => s.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "").toLowerCase();
+const fileSlug = (path) => slug(path.replace(/\.[^./]+$/, ""));
+
+/** archify's facts (one per language) as the app's graph. `files` (the checkout's tracked
+ *  files) adds a file node for every code file no adapter read. Pure; exported for tests. */
+export function toGraph(factsList, files = []) {
+  const nodes = [];
+  const byId = new Map();
+  const add = (node) => { nodes.push(node); byId.set(node.id, node); return node.id; };
+  const links = [];
+  const ids = new Set();
+  const unique = (id) => { let out = id || "node"; for (let i = 2; ids.has(out); i++) out = `${id}_${i}`; ids.add(out); return out; };
+  const fileId = new Map();
+  const addFile = (path) => {
+    if (fileId.has(path)) return fileId.get(path);
+    const id = unique(fileSlug(path));
+    fileId.set(path, id);
+    add({ id, label: basename(path), community: fileId.size - 1, file_type: "code", source_file: path, source_location: "L1", norm_label: basename(path).toLowerCase() });
+    return id;
+  };
+  const link = (source, target, relation, path, line, weight = 1) => links.push({ source, target, relation, confidence: "EXTRACTED", confidence_score: 1, source_file: path, source_location: line ? `L${line}` : "", weight });
+
+  const sorted = [...new Set(factsList.flatMap((f) => (f.files ?? []).map((x) => x.path)))].sort();
+  for (const path of sorted) addFile(path);
+  const read = new Set(sorted);
+  for (const path of [...files].sort()) if (CODE_FILE.test(path) && !read.has(path)) addFile(path);
+
+  const external = new Map();
+  for (const facts of factsList) {
+    // Classes, then functions (methods under their class, nested ones under their function).
+    const at = new Map(); // `${file}:${line}` → node id (call targets name a definition by its line)
+    const byQual = new Map(); // `${file}\0${qualname}` → node id
+    const member = (file, qual, label, line, relation, parent) => {
+      const id = unique(`${fileId.get(file)}_${slug(qual.replace(/<locals>\./g, ""))}`);
+      add({ id, label, community: byId.get(fileId.get(file)).community, file_type: "code", source_file: file, source_location: `L${line}`, norm_label: label.toLowerCase() });
+      link(parent, id, relation, file, line);
+      byQual.set(`${file}\0${qual}`, id);
+      at.set(`${file}:${line}`, id);
+      return id;
+    };
+    for (const s of facts.symbols ?? []) {
+      if (s.kind === "class" && fileId.has(s.file)) member(s.file, s.name, s.name, s.line, "contains", fileId.get(s.file));
+    }
+    const functions = [...(facts.functions ?? [])].filter((f) => fileId.has(f.file)).sort((a, b) => a.qualname.split(".").length - b.qualname.split(".").length || a.line - b.line);
+    for (const f of functions) {
+      const parts = f.qualname.split(".");
+      const parentQual = parts.slice(0, -1).join(".").replace(/\.<locals>$/, "");
+      let parent = parentQual ? byQual.get(`${f.file}\0${parentQual}`) : fileId.get(f.file);
+      // A class archify lists no symbol for (TypeScript): made from its first member.
+      if (!parent && /^[A-Za-z_$][\w$]*$/.test(parentQual)) parent = member(f.file, parentQual, parentQual, f.line, "contains", fileId.get(f.file));
+      const inClass = parent && byId.get(parent)?.label === parts.at(-2);
+      member(f.file, f.qualname, `${inClass ? "." : ""}${f.name}()`, f.line, inClass ? "method" : "contains", parent ?? fileId.get(f.file));
+    }
+    // The function a line is in: the innermost one whose range holds it.
+    const spans = new Map();
+    for (const f of functions) {
+      const list = spans.get(f.file) ?? [];
+      list.push({ from: f.line, to: f.endLine ?? f.line, id: at.get(`${f.file}:${f.line}`) });
+      spans.set(f.file, list);
+    }
+    const within = (file, line) => {
+      let best;
+      for (const s of spans.get(file) ?? []) if (s.from <= line && line <= s.to && (!best || s.to - s.from < best.to - best.from)) best = s;
+      return best?.id ?? fileId.get(file);
+    };
+
+    // One link per importer and imported, weighted by how many import statements say it.
+    const imports = new Map();
+    const imported = (source, target, i) => {
+      const seen = imports.get(`${source}\0${target}`);
+      if (seen) seen.weight += 1;
+      else imports.set(`${source}\0${target}`, { source, target, file: i.from, line: i.line, weight: 1 });
+    };
+    for (const i of facts.imports ?? []) {
+      const from = fileId.get(i.from);
+      if (!from) continue;
+      if (i.resolved && i.to && fileId.has(i.to)) { imported(from, fileId.get(i.to), i); continue; }
+      // A package outside the repository: a node with no file, as graphify drew them (s3 counts these).
+      if (!i.specifier || /^[./]/.test(i.specifier)) continue;
+      let target = external.get(i.specifier);
+      if (!target) {
+        target = unique(`ext_${slug(i.specifier)}`);
+        external.set(i.specifier, target);
+        add({ id: target, label: i.specifier, community: byId.get(from).community, file_type: "code", source_file: "", source_location: "", norm_label: i.specifier.toLowerCase() });
+      }
+      imported(from, target, i);
+    }
+    for (const i of imports.values()) link(i.source, i.target, "imports_from", i.file, i.line, i.weight);
+
+    const calls = new Map();
+    for (const c of facts.calls ?? []) {
+      if (!c.target?.file || !fileId.has(c.file)) continue;
+      const target = at.get(`${c.target.file}:${c.target.line}`);
+      if (!target) continue;
+      const source = within(c.file, c.line);
+      const key = `${source}\0${target}`;
+      const seen = calls.get(key);
+      if (seen) seen.weight += 1;
+      else calls.set(key, { source, target, file: c.file, line: c.line, weight: 1 });
+    }
+    for (const c of calls.values()) link(c.source, c.target, "calls", c.file, c.line, c.weight);
+  }
+  return { nodes, links };
+}
+
+// Files with code in them, for repositories archify can't read: their map is their files.
+const CODE_FILE = /\.(?:py|pyi|[mc]?[jt]s|[jt]sx|java|go|rs|rb|php|c|h|cc|cpp|hpp|cs|swift|kt|scala|sh)$/i;
+
+// ── The viewer: vis-network, as the site's CSP allows (lib/graph-html.ts) ──────────
+
+export const VIS_NETWORK = "https://unpkg.com/vis-network@9.1.6/standalone/umd/vis-network.min.js";
+const PALETTE = ["#4E79A7", "#F28E2B", "#E15759", "#76B7B2", "#59A14F", "#EDC948", "#B07AA1", "#FF9DA7", "#9C755F", "#BAB0AC"];
+/** Past this many nodes the viewer draws files only (each file's links summed), as graphify did. */
+export const VIEW_MAX_NODES = 5_000;
+
+/** A self-contained page drawing the graph. Its node DataSet is the global `nodesDS`,
+ *  which the map overlays recolour (withOverlay, withMapOverlay). Labels come from
+ *  repository content, so the data is escaped against closing the script tag. */
+const isFile = (n) => Boolean(n.source_file) && n.label === basename(n.source_file);
+
+export function graphHtml(graph) {
+  let { nodes, links } = graph;
+  if (nodes.length > VIEW_MAX_NODES) {
+    const files = nodes.filter((n) => !n.source_file || isFile(n));
+    const fileNode = new Map(files.filter((f) => f.source_file).map((f) => [f.source_file, f.id]));
+    const fileOf = new Map(nodes.map((n) => [n.id, fileNode.get(n.source_file) ?? n.id]));
+    const sums = new Map();
+    for (const l of links) {
+      const s = fileOf.get(l.source) ?? l.source, t = fileOf.get(l.target) ?? l.target;
+      if (s === t) continue;
+      sums.set(`${s}\0${t}`, (sums.get(`${s}\0${t}`) ?? 0) + (l.weight ?? 1));
+    }
+    nodes = files;
+    links = [...sums].map(([k, weight]) => { const [source, target] = k.split("\0"); return { source, target, relation: "depends", weight }; });
+  }
+  const data = JSON.stringify({
+    nodes: nodes.map((n) => ({ id: n.id, label: n.label, title: n.source_file ? `${n.source_file}:${String(n.source_location).replace(/^L/, "")}` : n.label, color: PALETTE[n.community % PALETTE.length], shape: "dot", size: isFile(n) ? 10 : 6 })),
+    edges: links.map((l) => ({ from: l.source, to: l.target, title: l.relation, arrows: "to", width: Math.min(1 + Math.log2(l.weight ?? 1), 4) })),
+  }).replace(/</g, "\\u003c");
+  return `<!doctype html>
+<html><head><meta charset="utf-8"><title>Code map</title>
+<style>html,body{margin:0;height:100%;background:#0f0f1a;color:#ddd;font:13px sans-serif}#graph{position:absolute;inset:0}</style>
+<script src="${VIS_NETWORK}"></script></head>
+<body><div id="graph"></div>
+<script>
+var data = ${data};
+var nodesDS = new vis.DataSet(data.nodes);
+var edgesDS = new vis.DataSet(data.edges);
+var network = new vis.Network(document.getElementById("graph"), { nodes: nodesDS, edges: edgesDS }, {
+  nodes: { font: { color: "#ddd", size: 12 }, borderWidth: 0 },
+  edges: { color: { color: "#555", highlight: "#ddd" }, smooth: false },
+  physics: { solver: "forceAtlas2Based", stabilization: { iterations: 200 } },
+  interaction: { hover: true, tooltipDelay: 150 },
+});
+network.once("stabilizationIterationsDone", function () { network.setOptions({ physics: false }); });
+</script>
+</body></html>
+`;
+}
+
+async function git(args, signal, timeout = 60_000) {
+  try {
+    return (await run("git", args, { encoding: "utf8", signal, timeout, maxBuffer: 64 * 1024 * 1024, windowsHide: true })).stdout;
+  } catch (error) {
+    throw new CodeMapError(`git ${args.find((a) => !a.startsWith("-") && a !== "-C" && !a.includes("/") && !a.includes("\\")) ?? ""} failed: ${String(error.stderr || error.message).trim().slice(0, 300)}`);
+  }
+}

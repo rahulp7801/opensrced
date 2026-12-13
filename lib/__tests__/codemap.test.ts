@@ -1,0 +1,136 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import type { GraphData } from "../graph";
+
+type CodeMap = {
+  toGraph: (facts: unknown[], files?: string[]) => GraphData;
+  graphHtml: (graph: GraphData) => string;
+  buildCodeMap: (top: string, cacheRoot: string | null) => Promise<{ graph: GraphData; html: string; sha: string; cached: boolean }>;
+  CODEMAP_VERSION: string;
+  VIEW_MAX_NODES: number;
+};
+// Compiled tests run as CommonJS; the harness's module is ESM.
+const load = () => (new Function("p", "return import(p)") as (p: string) => Promise<CodeMap>)(pathToFileURL(join(process.cwd(), "harness", "codemap.mjs")).href);
+
+const edge = (g: GraphData, relation: string) => {
+  const label = new Map(g.nodes.map((n) => [n.id, n.label]));
+  return g.links.filter((l) => l.relation === relation).map((l) => `${label.get(l.source)} -> ${label.get(l.target)}`).sort();
+};
+
+test("toGraph: files, classes, methods and nested functions in graphify's shape; imports and calls between them", async () => {
+  const { toGraph } = await load();
+  const facts = {
+    files: [{ path: "app/fill.py" }, { path: "app/core.py" }],
+    symbols: [{ file: "app/fill.py", name: "Filler", kind: "class", line: 10 }, { file: "app/fill.py", name: "pd", kind: "import", line: 1 }],
+    functions: [
+      { file: "app/fill.py", name: "fill", qualname: "fill", line: 3, endLine: 8 },
+      { file: "app/fill.py", name: "inner", qualname: "fill.<locals>.inner", line: 4, endLine: 5 },
+      { file: "app/fill.py", name: "run", qualname: "Filler.run", line: 11, endLine: 12 },
+      { file: "app/core.py", name: "main", qualname: "main", line: 2, endLine: 4 },
+    ],
+    imports: [
+      { from: "app/core.py", specifier: "app.fill", kind: "static", line: 1, resolved: true, to: "app/fill.py" },
+      { from: "app/fill.py", specifier: "pandas", kind: "static", line: 1, resolved: false },
+      { from: "app/core.py", specifier: "pandas", kind: "static", line: 1, resolved: false },
+      { from: "app/core.py", specifier: "pandas", kind: "static", line: 2, resolved: false },
+      { from: "app/core.py", specifier: ".local", kind: "static", line: 2, resolved: false },
+    ],
+    calls: [
+      { file: "app/core.py", line: 3, target: { file: "app/fill.py", name: "fill", line: 3 } },
+      { file: "app/core.py", line: 3, target: { file: "app/fill.py", name: "fill", line: 3 } },
+      { file: "app/fill.py", line: 5, target: { file: "app/fill.py", name: "Filler", line: 10 } },
+      { file: "app/fill.py", line: 20, target: { file: "app/core.py", name: "main", line: 2 } },
+      { file: "app/core.py", line: 4, resolution: "unresolved" },
+    ],
+  };
+  const g = toGraph([facts], ["app/fill.py", "app/core.py", "cmd/tool.go", "README.md"]);
+  const node = (label: string) => g.nodes.find((n) => n.label === label)!;
+  assert.deepEqual(node("fill.py"), { id: "app_fill", label: "fill.py", community: 1, file_type: "code", source_file: "app/fill.py", source_location: "L1", norm_label: "fill.py" });
+  assert.deepEqual([node("fill()").id, node("fill()").source_location, node("fill()").community], ["app_fill_fill", "L3", 1]);
+  assert.deepEqual([node(".run()").id, node("inner()").id, node("Filler").id], ["app_fill_filler_run", "app_fill_fill_inner", "app_fill_filler"]);
+  // A Go file no adapter reads still gets its file node; a README is not code.
+  assert.equal(node("tool.go").source_file, "cmd/tool.go");
+  assert.equal(g.nodes.some((n) => n.label === "README.md"), false);
+  assert.deepEqual(edge(g, "contains"), ["fill() -> inner()", "fill.py -> Filler", "fill.py -> fill()", "core.py -> main()"].sort());
+  assert.deepEqual(edge(g, "method"), ["Filler -> .run()"]);
+  // One link per importer and imported, weighted; a package outside the repository is a node with no file (s3 counts those).
+  assert.deepEqual(edge(g, "imports_from"), ["core.py -> fill.py", "core.py -> pandas", "fill.py -> pandas"]);
+  assert.equal(g.links.find((l) => l.relation === "imports_from" && l.source === "app_core" && l.target === "ext_pandas")!.weight, 2);
+  assert.deepEqual([node("pandas").source_file, node("pandas").label], ["", "pandas"]);
+  // A call belongs to the innermost function around it (else its file), and repeats add weight.
+  assert.deepEqual(edge(g, "calls"), ["fill.py -> main()", "inner() -> Filler", "main() -> fill()"]);
+  assert.equal(g.links.find((l) => l.relation === "calls" && l.source === "app_core_main")!.weight, 2);
+  for (const l of g.links) assert.ok(g.nodes.some((n) => n.id === l.source) && g.nodes.some((n) => n.id === l.target), "every link joins two nodes");
+  assert.equal(new Set(g.nodes.map((n) => n.id)).size, g.nodes.length, "ids are unique");
+});
+
+test("toGraph: a TypeScript class archify lists no symbol for is made from its first method; clashing ids stay unique", async () => {
+  const { toGraph } = await load();
+  const g = toGraph([{
+    files: [{ path: "src/a.ts" }, { path: "src/a.py" }],
+    functions: [{ file: "src/a.ts", name: "go", qualname: "Runner.go", line: 4, endLine: 6 }, { file: "src/a.ts", name: "stop", qualname: "Runner.stop", line: 7, endLine: 9 }],
+  }]);
+  const label = new Map(g.nodes.map((n) => [n.id, n.label]));
+  assert.deepEqual(g.links.filter((l) => l.relation === "method").map((l) => `${label.get(l.source)} -> ${label.get(l.target)}`), ["Runner -> .go()", "Runner -> .stop()"]);
+  assert.equal(g.nodes.filter((n) => n.label === "Runner").length, 1);
+  assert.deepEqual(g.nodes.filter((n) => n.label.startsWith("a.")).map((n) => n.id).sort(), ["src_a", "src_a_2"]);
+});
+
+test("graphHtml: the overlays' nodesDS, data escaped against closing the script; a huge graph is drawn by file", async () => {
+  const { toGraph, graphHtml, VIEW_MAX_NODES } = await load();
+  const small = graphHtml(toGraph([{ files: [{ path: "x.py" }], functions: [{ file: "x.py", name: "f", qualname: "f", line: 1, endLine: 1 }] }]));
+  assert.match(small, /var nodesDS = new vis\.DataSet/);
+  assert.match(small, /<script src="https:\/\/unpkg\.com\/vis-network@9\.1\.6\/standalone\/umd\/vis-network\.min\.js">/, "the one script the site's CSP allows");
+  const hostile = graphHtml(toGraph([{ files: [{ path: "</script><img src=x>.py" }] }]));
+  assert.doesNotMatch(hostile, /<\/script><img/);
+  const files = Array.from({ length: 30 }, (_, i) => ({ path: `m${i}.py` }));
+  const functions = files.flatMap((f, i) => Array.from({ length: Math.ceil(VIEW_MAX_NODES / 30) + 1 }, (_, j) => ({ file: f.path, name: `f${j}`, qualname: `f${j}`, line: j + 2, endLine: j + 2 })).concat(i ? [] : []));
+  const big = graphHtml(toGraph([{ files, functions }]));
+  const drawn = JSON.parse(/var data = (.*);\n/.exec(big)![1]) as { nodes: unknown[] };
+  assert.equal(drawn.nodes.length, 30, "files only");
+});
+
+test("buildCodeMap: archify on a real checkout's commit, untracked files left out, cached by commit; committed links are removed first", async () => {
+  const { buildCodeMap, CODEMAP_VERSION } = await load();
+  const dir = mkdtempSync(join(tmpdir(), "opensrcer-codemap-"));
+  const cache = mkdtempSync(join(tmpdir(), "opensrcer-codemap-cache-"));
+  const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+  try {
+    git("init", "-q");
+    git("config", "user.email", "t@example.com");
+    git("config", "user.name", "t");
+    mkdirSync(join(dir, "app"));
+    writeFileSync(join(dir, "app", "fill.py"), "import pandas as pd\n\n\ndef fill(df, value):\n    return df.fillna(value)\n");
+    writeFileSync(join(dir, "app", "core.py"), "from app.fill import fill\n\n\ndef main(df):\n    return fill(df, 0)\n");
+    writeFileSync(join(dir, "web.ts"), "export function hello(name: string) {\n  return `hi ${name}`;\n}\n");
+    git("add", "-A");
+    git("commit", "-qm", "init");
+    writeFileSync(join(dir, "untracked.py"), "def nope():\n    pass\n");
+
+    const built = await buildCodeMap(dir, cache);
+    assert.equal(built.cached, false);
+    const labels = built.graph.nodes.map((n) => n.label);
+    for (const l of ["fill.py", "core.py", "web.ts", "fill()", "main()", "hello()", "pandas"]) assert.ok(labels.includes(l), `${l} is mapped`);
+    assert.ok(!labels.includes("untracked.py"), "the commit, not the working tree");
+    assert.deepEqual(edge(built.graph, "calls"), ["main() -> fill()"]);
+    assert.ok(edge(built.graph, "imports_from").includes("core.py -> fill.py"));
+    assert.ok(existsSync(join(cache, CODEMAP_VERSION, built.sha, "graph.json")));
+    const again = await buildCodeMap(dir, cache);
+    assert.deepEqual([again.cached, again.graph], [true, built.graph]);
+
+    // A committed link to outside the checkout (as git stores one: mode 120000, its target as the blob).
+    const blob = execFileSync("git", ["-C", dir, "hash-object", "-w", "--stdin"], { input: "../../etc/passwd", encoding: "utf8" }).trim();
+    git("update-index", "--add", "--cacheinfo", `120000,${blob},leak.py`);
+    git("commit", "-qm", "link");
+    const linked = await buildCodeMap(dir, null);
+    assert.ok(!linked.graph.nodes.some((n) => n.label === "leak.py"), "links are removed before archify reads the clone");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(cache, { recursive: true, force: true });
+  }
+});

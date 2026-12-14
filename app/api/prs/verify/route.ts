@@ -219,7 +219,7 @@ export async function POST(req: NextRequest) {
 
   // ── 6. Blast radius analysis ─────────────────────────────────────────
   // Uses code-review-graph (preferred — defensive, capped traversal) or
-  // graphify (fallback) to check downstream impact of the change.
+  // the code map (archify, fallback) to check downstream impact of the change.
   let repositoryToken: string | null = null;
   let repositoryAccess: "public" | "private" = "private";
   if (body.repo) {
@@ -246,7 +246,7 @@ export async function POST(req: NextRequest) {
         try {
           const crgResult = await runCrgImpact(m[1], m[2], diff);
           if (crgResult.error === "no_graph") {
-            // CRG db exists but query failed — fall through to graphify
+            // CRG db exists but query failed — fall through to the code map
           } else if (crgResult.error) {
             checks.push({ name: "Blast radius", status: "warn", detail: `CRG error: ${crgResult.error}` });
           } else if (crgResult.total_affected === 0) {
@@ -275,14 +275,14 @@ export async function POST(req: NextRequest) {
             });
           }
         } catch {
-          // CRG failed — fall through to graphify
+          // CRG failed — fall through to the code map
         }
       }
 
-      // If CRG didn't produce a result, try graphify
+      // If CRG didn't produce a result, try the code map
       const hasCrgCheck = checks.some((c) => c.name === "Blast radius");
       if (hasCrgCheck) {
-        // Already have a result — skip graphify
+        // Already have a result — skip the code map
       } else {
       // Auto-build graph if it doesn't exist
       const gPath = graphJsonPath(m[1], m[2]);
@@ -294,8 +294,8 @@ export async function POST(req: NextRequest) {
         });
 
         // Same hardened builder as /api/graph/generate: a disposable clone,
-        // symlinks removed, `python -I` so a repository-committed graphify/
-        // package cannot run, and the requester's own credential. The old
+        // symlink entries removed, archify run without the app's secrets, and
+        // the requester's own credential. The old
         // in-place build ran `python -c` inside the clone.
         let buildError: string | null = null;
         let release: (() => void) | undefined;

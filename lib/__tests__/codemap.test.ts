@@ -87,6 +87,7 @@ test("graphHtml: the overlays' nodesDS, data escaped against closing the script;
   const { toGraph, graphHtml, VIEW_MAX_NODES } = await load();
   const small = graphHtml(toGraph([{ files: [{ path: "x.py" }], functions: [{ file: "x.py", name: "f", qualname: "f", line: 1, endLine: 1 }] }]));
   assert.match(small, /var nodesDS = new vis\.DataSet/);
+  assert.match(small, /<input id="find" type="search"[^>]*aria-label="Find in the code map"/, "a find box, as graphify's viewer had");
   assert.match(small, /<script src="https:\/\/unpkg\.com\/vis-network@9\.1\.6\/standalone\/umd\/vis-network\.min\.js">/, "the one script the site's CSP allows");
   const hostile = graphHtml(toGraph([{ files: [{ path: "</script><img src=x>.py" }] }]));
   assert.doesNotMatch(hostile, /<\/script><img/);

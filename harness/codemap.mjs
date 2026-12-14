@@ -19,8 +19,8 @@ const run = promisify(execFile);
 const VENDOR = fileURLToPath(new URL("./vendor/archify/", import.meta.url));
 const CHECK = join(VENDOR, "modules", "code-analysis", "bin", "check.mjs");
 export const ARCHIFY_COMMIT = JSON.parse(readFileSync(join(VENDOR, "archify.json"), "utf8")).commit;
-// Bump CONVERTER when toGraph's output changes: with archify's commit it keys every cached map.
-const CONVERTER = 2;
+// Bump CONVERTER when toGraph or graphHtml output changes: with archify's commit it keys every cached map.
+const CONVERTER = 3;
 export const CODEMAP_VERSION = `archify-${ARCHIFY_COMMIT.slice(0, 12)}-${CONVERTER}`;
 const TIMEOUT_MS = 15 * 60_000;
 
@@ -242,9 +242,11 @@ export function graphHtml(graph) {
   }).replace(/</g, "\\u003c");
   return `<!doctype html>
 <html><head><meta charset="utf-8"><title>Code map</title>
-<style>html,body{margin:0;height:100%;background:#0f0f1a;color:#ddd;font:13px sans-serif}#graph{position:absolute;inset:0}</style>
+<style>html,body{margin:0;height:100%;background:#0f0f1a;color:#ddd;font:13px sans-serif}#graph{position:absolute;inset:0}
+#find{position:fixed;top:10px;left:10px;z-index:10;width:min(260px,60vw);padding:6px 8px;background:#1a1a2e;color:#e0e0e0;border:1px solid #3a3a5e;border-radius:6px;font:13px sans-serif}</style>
 <script src="${VIS_NETWORK}"></script></head>
 <body><div id="graph"></div>
+<input id="find" type="search" placeholder="Find a function, class or file" aria-label="Find in the code map" autocomplete="off">
 <script>
 var data = ${data};
 var nodesDS = new vis.DataSet(data.nodes);
@@ -256,6 +258,25 @@ var network = new vis.Network(document.getElementById("graph"), { nodes: nodesDS
   interaction: { hover: true, tooltipDelay: 150 },
 });
 network.once("stabilizationIterationsDone", function () { network.setOptions({ physics: false }); });
+// Find: Enter selects and centres the next node whose name contains the text, exact names first (matched on
+// data's labels: the overlays rewrite nodesDS's).
+(function () {
+  var box = document.getElementById("find"), hits = [], at = -1, last = "";
+  var bare = function (s) { return String(s).toLowerCase().replace(/^\\./, "").replace(/\\(\\)$/, ""); };
+  box.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    var q = bare(box.value.trim());
+    if (!q) return;
+    if (q !== last) { last = q; at = -1; hits = data.nodes.filter(function (n) { return bare(n.label).indexOf(q) >= 0; })
+      .sort(function (a, b) { return (bare(a.label) !== q) - (bare(b.label) !== q); }).map(function (n) { return n.id; }); }
+    box.style.borderColor = hits.length ? "#3a3a5e" : "#E15759";
+    if (!hits.length) return;
+    at = (at + 1) % hits.length;
+    network.selectNodes([hits[at]]);
+    network.focus(hits[at], { scale: 1.2, animation: true });
+    box.title = (at + 1) + " of " + hits.length;
+  });
+})();
 </script>
 </body></html>
 `;

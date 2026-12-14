@@ -5,10 +5,11 @@
 // one community per file. The harness, the site (lib/graph-worker.ts) and the hosted
 // worker all build it here, on Node alone: no Python, no model.
 //
-// archify reads Python, JavaScript/TypeScript and Java without any other tool. A
-// repository in another language gets a map of its files only.
+// archify reads Python, JavaScript/TypeScript and Java without any other tool, and
+// Rust when cargo is installed. A repository in another language gets a map of its
+// files only.
 
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -26,6 +27,12 @@ const TIMEOUT_MS = 15 * 60_000;
 
 /** archify's adapters that need nothing but Node, and the files each reads. */
 export const LANGUAGES = { py: /\.pyi?$/i, ts: /\.(?:[mc]?[jt]s|[jt]sx)$/i, java: /\.java$/i };
+/** archify's adapters that need a toolchain, run only where it's installed: a Rust
+ *  contributor has cargo. Without it, or when archify fails on the repository, those
+ *  files are mapped as files only and stderr says why.
+ *  ponytail: Go works the same way (`go version`); add it once a run with go installed has checked its facts. */
+export const TOOLCHAIN_LANGUAGES = { rust: { name: "Rust", ext: /\.rs$/i, probe: ["cargo", "--version"] } };
+const installed = ([cmd, ...args]) => spawnSync(cmd, args, { env: archifyEnv(), timeout: 10_000, windowsHide: true, stdio: "ignore" }).status === 0;
 
 export class CodeMapError extends Error {}
 
@@ -68,11 +75,21 @@ export async function mapCheckout(source, work, signal, timeoutMs = TIMEOUT_MS) 
     if (!files.some((f) => ext.test(f))) continue;
     facts.push(await analyze(source, language, join(work, `facts-${language}`), signal, timeoutMs));
   }
+  for (const [language, { name, ext, probe }] of Object.entries(TOOLCHAIN_LANGUAGES)) {
+    if (!files.some((f) => ext.test(f))) continue;
+    if (!installed(probe)) { process.stderr.write(`opensrcer: ${probe[0]} isn't installed, so the code map shows this repository's ${name} files without their functions.\n`); continue; }
+    try {
+      facts.push(await analyze(source, language, join(work, `facts-${language}`), signal, timeoutMs));
+    } catch (error) {
+      if (!(error instanceof CodeMapError) || signal?.aborted) throw error;
+      process.stderr.write(`opensrcer: ${error.message} The code map shows those files without their functions.\n`);
+    }
+  }
   return toGraph(facts, files);
 }
 
 /** archify parses untrusted code: it gets no tokens or secrets from this process, only what Node needs. */
-const ENV_KEPT = ["PATH", "Path", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LANG", "ELECTRON_RUN_AS_NODE"];
+const ENV_KEPT = ["PATH", "Path", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LANG", "ELECTRON_RUN_AS_NODE", "CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"];
 export const archifyEnv = (env = process.env) => Object.fromEntries(ENV_KEPT.filter((k) => env[k] !== undefined).map((k) => [k, env[k]]));
 
 async function analyze(source, language, out, signal, timeoutMs) {

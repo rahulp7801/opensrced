@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -135,5 +135,32 @@ test("buildCodeMap: archify on a real checkout's commit, untracked files left ou
   } finally {
     rmSync(dir, { recursive: true, force: true });
     rmSync(cache, { recursive: true, force: true });
+  }
+});
+
+test("buildCodeMap: Rust is read when cargo is installed (functions and calls), files only when it isn't", async () => {
+  const { buildCodeMap } = await load();
+  const dir = mkdtempSync(join(tmpdir(), "opensrcer-codemap-rs-"));
+  const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+  try {
+    git("init", "-q");
+    git("config", "user.email", "t@example.com");
+    git("config", "user.name", "t");
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "Cargo.toml"), '[package]\nname = "adder"\nversion = "0.1.0"\nedition = "2021"\n');
+    writeFileSync(join(dir, "src", "lib.rs"), "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n\npub fn twice(a: i32) -> i32 {\n    add(a, a)\n}\n");
+    git("add", "-A");
+    git("commit", "-qm", "init");
+
+    const { graph } = await buildCodeMap(dir, null);
+    const labels = graph.nodes.map((n) => n.label).sort();
+    if (spawnSync("cargo", ["--version"], { stdio: "ignore" }).status === 0) {
+      assert.deepEqual(labels, ["add()", "lib.rs", "twice()"]);
+      assert.deepEqual(edge(graph, "calls"), ["twice() -> add()"]);
+    } else {
+      assert.deepEqual(labels, ["lib.rs"], "without cargo, the file alone");
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -80,7 +80,7 @@ export async function mapCheckout(source, work, signal, timeoutMs = TIMEOUT_MS) 
     if (probe && !installed(probe)) { process.stderr.write(`opensrcer: ${probe[0]} isn't installed, so the code map shows this repository's ${name} files without their functions.\n`); continue; }
     // One language archify can't read still leaves the others, and its files, on the map.
     try {
-      facts.push(await analyze(source, language, join(work, `facts-${language}`), signal, timeoutMs));
+      facts.push(await analyze(source, language, join(work, `facts-${language}`), signal, timeoutMs, files));
     } catch (error) {
       if (!(error instanceof CodeMapError) || error.timedOut || signal?.aborted) throw error;
       process.stderr.write(`opensrcer: ${error.message} The code map shows those files without their functions.\n`);
@@ -93,19 +93,36 @@ export async function mapCheckout(source, work, signal, timeoutMs = TIMEOUT_MS) 
 const ENV_KEPT = ["PATH", "Path", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LANG", "ELECTRON_RUN_AS_NODE", "CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"];
 export const archifyEnv = (env = process.env) => Object.fromEntries(ENV_KEPT.filter((k) => env[k] !== undefined).map((k) => [k, env[k]]));
 
-/** A tsconfig a fresh clone can't load (it extends a package from node_modules) is dropped
- *  and the run retried: archify then reads those files with TypeScript's defaults. */
-const TSCONFIG_RETRIES = 10;
+// A tsconfig a fresh clone can't load is dropped, and archify reads those files with
+// TypeScript's defaults. One extending a package can never load (a clone has no
+// node_modules), so those go before the first run; any other archify names (malformed,
+// or extending one dropped) goes before a retry.
+const TSCONFIG = /(?:^|[\\/])[jt]sconfig[^\\/]*\.json$/i;
+const TSCONFIG_RETRIES = 20;
 
-async function analyze(source, language, out, signal, timeoutMs) {
+/** Tracked tsconfigs whose `extends` names a package rather than a path. */
+export function packageTsconfigs(source, files) {
+  return files.filter((f) => TSCONFIG.test(f)).filter((f) => {
+    let text;
+    try { text = readFileSync(join(source, f), "utf8"); } catch { return false; }
+    const at = /"extends"\s*:\s*("(?:[^"\\]|\\.)*"|\[[^\]]*\])/.exec(text);
+    const targets = at ? [...at[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]) : [];
+    return targets.some((t) => !/^\.{0,2}\//.test(t) && !/^[A-Za-z]:[\\/]/.test(t));
+  });
+}
+
+async function analyze(source, language, out, signal, timeoutMs, files = []) {
+  if (language === "ts") for (const f of packageTsconfigs(source, files)) rmSync(join(source, f), { force: true });
+  const root = resolve(source) + sep;
   for (let attempt = 0; ; attempt++) {
     const result = await analyzeOnce(source, language, `${out}-${attempt}`, signal, timeoutMs);
     if (result.facts) return result.facts;
     const d = result.diagnostic;
-    const file = d?.code === "extract/tsconfig-invalid" ? resolve(String(d.subject?.file ?? "")) : "";
-    const inside = file.startsWith(resolve(source) + sep) && /[\\/][jt]sconfig[^\\/]*\.json$/i.test(file) && existsSync(file);
-    if (!inside || attempt >= TSCONFIG_RETRIES) throw new CodeMapError(`archify could not analyze the ${language} files: ${d?.message ?? "no facts"}`.slice(0, 500));
-    rmSync(file);
+    // The config archify names, or (when TypeScript fails on a malformed one) the one its message names.
+    const named = [d?.subject?.file, ...(String(d?.message ?? "").match(/[^\s'"=]+\.json/g) ?? [])]
+      .filter(Boolean).map((f) => resolve(source, String(f))).find((f) => f.startsWith(root) && TSCONFIG.test(f) && existsSync(f));
+    if (language !== "ts" || !named || attempt >= TSCONFIG_RETRIES) throw new CodeMapError(`archify could not analyze the ${language} files: ${d?.message ?? "no facts"}`.slice(0, 500));
+    rmSync(named);
   }
 }
 

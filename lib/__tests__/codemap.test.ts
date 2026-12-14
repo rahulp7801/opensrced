@@ -13,6 +13,7 @@ type CodeMap = {
   buildCodeMap: (top: string, cacheRoot: string | null) => Promise<{ graph: GraphData; html: string; sha: string; cached: boolean }>;
   CODEMAP_VERSION: string;
   VIEW_MAX_NODES: number;
+  packageTsconfigs: (source: string, files: string[]) => string[];
 };
 // Compiled tests run as CommonJS; the harness's module is ESM.
 const load = () => (new Function("p", "return import(p)") as (p: string) => Promise<CodeMap>)(pathToFileURL(join(process.cwd(), "harness", "codemap.mjs")).href);
@@ -165,6 +166,29 @@ test("buildCodeMap: Rust is read when cargo is installed (functions and calls), 
   }
 });
 
+test("packageTsconfigs: configs extending a package (never installed in a clone), not a path", async () => {
+  const { packageTsconfigs } = await load();
+  const dir = mkdtempSync(join(tmpdir(), "opensrcer-tsconfigs-"));
+  try {
+    const cases: Record<string, string> = {
+      "a/tsconfig.json": '{ "extends": "@tsconfig/node18/tsconfig.json" }',
+      "b/tsconfig.json": '{\n  // a comment\n  "extends": "./base.json" }',
+      "c/tsconfig.app.json": '{ "extends": ["../base.json", "@vue/tsconfig"] }',
+      "d/jsconfig.json": '{ "compilerOptions": {} }',
+      "e/tsconfig.json": '{ "extends": "/abs/base.json" }',
+      "f/package.json": '{ "extends": "@not/a-tsconfig" }',
+    };
+    for (const [f, text] of Object.entries(cases)) {
+      mkdirSync(join(dir, f.split("/")[0]), { recursive: true });
+      writeFileSync(join(dir, f), text);
+    }
+    assert.deepEqual(packageTsconfigs(dir, [...Object.keys(cases), "missing/tsconfig.json"]), ["a/tsconfig.json", "c/tsconfig.app.json"]);
+    assert.deepEqual(packageTsconfigs(dir, []), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("buildCodeMap: a tsconfig extending an uninstalled package is dropped and retried; one printing traces doesn't hide the receipt", async () => {
   const { buildCodeMap } = await load();
   const dir = mkdtempSync(join(tmpdir(), "opensrcer-codemap-ts-"));
@@ -179,6 +203,10 @@ test("buildCodeMap: a tsconfig extending an uninstalled package is dropped and r
     writeFileSync(join(dir, "tsconfig.json"), '{ "extends": "@nobody/tsconfig", "include": ["src"] }\n');
     // TypeScript prints its resolution trace to stdout before archify's receipt (as in colinhacks/zod).
     writeFileSync(join(dir, "bench", "tsconfig.json"), '{ "compilerOptions": { "traceResolution": true }, "include": ["*.ts"] }\n');
+    // Malformed on purpose (as in vitejs/vite's playground): TypeScript can't parse it.
+    mkdirSync(join(dir, "broken"));
+    writeFileSync(join(dir, "broken", "tsconfig.json"), '{\n  // deliberately malformed\n  "compilerOptions":\n}\n');
+    writeFileSync(join(dir, "broken", "index.ts"), "export const x = 1;\n");
     writeFileSync(join(dir, "src", "add.ts"), "export function add(a: number, b: number) {\n  return a + b;\n}\n");
     writeFileSync(join(dir, "src", "twice.ts"), 'import { add } from "./add";\n\nexport function twice(a: number) {\n  return add(a, a);\n}\n');
     writeFileSync(join(dir, "bench", "run.ts"), 'import { twice } from "../src/twice";\n\nexport function bench() {\n  return twice(2);\n}\n');
@@ -187,7 +215,7 @@ test("buildCodeMap: a tsconfig extending an uninstalled package is dropped and r
 
     const { graph } = await buildCodeMap(dir, null);
     const labels = graph.nodes.map((n) => n.label);
-    for (const l of ["add()", "twice()", "bench()"]) assert.ok(labels.includes(l), `${l} is mapped`);
+    for (const l of ["add()", "twice()", "bench()", "index.ts"]) assert.ok(labels.includes(l), `${l} is mapped`);
     assert.ok(edge(graph, "calls").includes("twice() -> add()"));
   } finally {
     rmSync(dir, { recursive: true, force: true });

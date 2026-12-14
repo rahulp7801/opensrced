@@ -93,15 +93,15 @@ svg{width:100%;height:auto;max-height:75vh} ul{margin:4px 0 10px;padding-left:18
   return `${head}<h1>${escapeHtml(map.title ?? "Code map")}</h1>
 <p class="stage">${escapeHtml(STAGES[map.stage] ?? "Lesson in progress")}</p>
 ${svg}
-<p class="legend">graphify's map of the code: each dot is a function, class or file, bigger with more links; lines are calls and imports.</p>
+<p class="legend">The code map: each dot is a function, class or file, bigger with more links; lines are calls and imports.</p>
 ${list("Your starting points", map.explored)}${list("Changed by the fix", map.changed)}</body></html>`;
 }
 
-/** Where graphify's viewer loads vis-network from (harness/server.mjs, the site's graph.html). */
+/** Where the map's viewer loads vis-network from (harness/server.mjs, the site's graph.html). */
 const VIEWER_SCRIPTS = "https://unpkg.com";
 
 /**
- * The map tab showing graphify's own viewer (graph.html, recoloured by harness/graph.mjs
+ * The map tab showing the code map's viewer (graph.html, recoloured by harness/graph.mjs
  * withOverlay): vis-network's interactive map, as on the site. It runs scripts, so a CSP is
  * put first in its head: scripts only inline and from VIEWER_SCRIPTS, and no network
  * access, so nothing in the page (its labels come from the repository) can send data
@@ -117,13 +117,13 @@ function viewerHtml(html, cspSource, fallbackSvg = "") {
   const withCsp = `${page.slice(0, end)}<meta http-equiv="Content-Security-Policy" content="${csp}">${page.slice(end)}`;
   const close = withCsp.lastIndexOf("</body>");
   const svg = String(fallbackSvg).trimStart().startsWith("<svg") ? fallbackSvg : "";
-  // graphify's viewer needs vis-network and has its side panel; a page without them (the file map) gets neither.
-  const graphify = /vis-network/.test(page);
-  return close < 0 || !graphify ? withCsp : withCsp.slice(0, close) + offlineFallback(svg) + PANEL_TOGGLE + withCsp.slice(close);
+  // The viewer needs vis-network; a page without it (the file map) gets no offline notice.
+  const viewer = /vis-network/.test(page);
+  return close < 0 || !viewer ? withCsp : withCsp.slice(0, close) + offlineFallback(svg) + withCsp.slice(close);
 }
 
 /**
- * graphify's viewer needs vis-network from unpkg.com. Offline (or blocked), the page would be
+ * The viewer needs vis-network from unpkg.com. Offline (or blocked), the page would be
  * blank: it shows the still map instead (the SVG the pane draws) and says why.
  */
 function offlineFallback(svg) {
@@ -134,44 +134,6 @@ ${svg ? `<div style="max-width:720px">${svg.replace("<svg ", '<svg style="width:
 <script>window.addEventListener("load", () => { if (typeof vis === "undefined") document.getElementById("osr-offline").hidden = false; });</script>
 `;
 }
-
-/**
- * An editor tab beside the code is narrow, and graphify's side panel is a fixed 280 px:
- * below 760 px the graph takes the whole tab and the panel slides over it from a button;
- * wider, the panel sits where graphify puts it and the button hides it. The graph re-fits
- * after each change (graphify's `network`, a global of its page).
- */
-const PANEL_TOGGLE = `<style>
-#osr-panel-toggle{position:fixed;top:10px;left:10px;z-index:20;background:#1a1a2e;color:#e0e0e0;border:1px solid #3a3a5e;border-radius:6px;padding:6px 10px;font:13px sans-serif;cursor:pointer}
-#osr-panel-toggle:focus-visible{outline:2px solid #4E79A7;outline-offset:2px}
-body.osr-hide #sidebar{display:none}
-@media (max-width:759px){
-  #sidebar{position:fixed;top:0;right:0;bottom:0;width:min(280px,85vw);z-index:15;box-shadow:-8px 0 24px rgba(0,0,0,.5);transform:translateX(100%);transition:transform .2s}
-  body.osr-show #sidebar{transform:none}
-}
-</style>
-<button id="osr-panel-toggle" type="button" aria-controls="sidebar" aria-expanded="false">Search</button>
-<script>
-(() => {
-  const button = document.getElementById("osr-panel-toggle");
-  const narrow = () => window.matchMedia("(max-width: 759px)").matches;
-  const open = () => (narrow() ? document.body.classList.contains("osr-show") : !document.body.classList.contains("osr-hide"));
-  const sync = () => {
-    button.setAttribute("aria-expanded", String(open()));
-    button.textContent = open() ? "Hide panel" : "Search";
-  };
-  const refit = () => setTimeout(() => { if (typeof network !== "undefined") { network.redraw(); network.fit(); } }, 220);
-  button.addEventListener("click", () => {
-    document.body.classList.toggle(narrow() ? "osr-show" : "osr-hide");
-    sync();
-    refit();
-  });
-  window.addEventListener("resize", () => { sync(); refit(); });
-  sync();
-  refit();
-})();
-</script>
-`;
 
 /** The map file the server wrote, or null when there's none or it's unreadable mid-write. */
 function parseMap(text) {

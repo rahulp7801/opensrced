@@ -164,7 +164,7 @@ async function activate(context) {
 
   function showMap(map, focus) {
     if (!panel) {
-      // Scripts on for graphify's viewer (its own CSP in viewerHtml); no local files and no
+      // Scripts on for the map's viewer (its own CSP in viewerHtml); no local files and no
       // message handler, so the page can reach nothing of VS Code's.
       panel = vscode.window.createWebviewPanel("opensrcer.map", "opensrcer map", { viewColumn: vscode.ViewColumn.Beside, preserveFocus: !focus }, { enableScripts: true, localResourceRoots: [], retainContextWhenHidden: true });
       // While the tab is open, the Claude Code plugin keeps its own copy of the map closed

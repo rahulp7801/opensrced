@@ -96,7 +96,7 @@ for (const [text, want] of [
   test(`parseIssue(${JSON.stringify(text)})`, () => assert.deepEqual(parseIssue(text), want));
 }
 
-test("viewerHtml: graphify's page with a CSP first in its head (scripts inline and from unpkg only, no network); not a page → null", () => {
+test("viewerHtml: the map's viewer page with a CSP first in its head (scripts inline and from unpkg only, no network); not a page → null", () => {
   const page = viewerHtml('<html><head><title>g</title></head><body><script src="https://unpkg.com/vis-network@9.1.6/x.js"></script></body></html>', "vscode-resource:");
   const meta = page.match(/^<html><head><meta http-equiv="Content-Security-Policy" content="([^"]+)"><title>/);
   assert.ok(meta, "the CSP comes before anything else in the head");
@@ -106,23 +106,22 @@ test("viewerHtml: graphify's page with a CSP first in its head (scripts inline a
   assert.doesNotMatch(meta[1], /unsafe-eval/);
   assert.match(viewerHtml('<HTML><HEAD lang="en"></HEAD></HTML>', "x"), /^<HTML><HEAD lang="en"><meta http-equiv/);
   for (const bad of ["", "no html here", null, undefined]) assert.equal(viewerHtml(bad, "x"), null);
-  // A narrow editor tab: graphify's 280 px side panel slides over the graph from a button, just before </body>.
-  assert.match(page, /<button id="osr-panel-toggle"[^>]*aria-controls="sidebar"[^>]*>Search<\/button>[\s\S]*<\/script>\n<\/body><\/html>$/);
-  assert.match(page, /@media \(max-width:759px\)/);
+  // Nothing is added for a side panel the page doesn't have (graphify's viewer had one).
+  assert.doesNotMatch(page, /osr-panel-toggle|sidebar/);
 });
 
 test("viewerHtml: offline, the page shows the still map and says why (vis-network didn't load)", () => {
-  const graphify = '<html><head></head><body><script src="https://unpkg.com/vis-network@9.1.6/x.js"></script></body></html>';
-  const page = viewerHtml(graphify, "x", '<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>');
+  const viewer = '<html><head></head><body><script src="https://unpkg.com/vis-network@9.1.6/x.js"></script></body></html>';
+  const page = viewerHtml(viewer, "x", '<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>');
   assert.match(page, /<div id="osr-offline" hidden[^>]*>[\s\S]*couldn't load: it needs vis-network from unpkg\.com[\s\S]*<svg style="width:100%;height:auto" xmlns=/);
   assert.match(page, /if \(typeof vis === "undefined"\) document\.getElementById\("osr-offline"\)\.hidden = false/);
-  assert.doesNotMatch(viewerHtml(graphify, "x", "<script>alert(1)</script>"), /alert\(1\)/, "only an SVG is taken as the fallback");
+  assert.doesNotMatch(viewerHtml(viewer, "x", "<script>alert(1)</script>"), /alert\(1\)/, "only an SVG is taken as the fallback");
 });
 
-test("viewerHtml: a page without vis-network (the file map) gets the CSP but no offline notice or panel button", () => {
+test("viewerHtml: a page without vis-network (the file map) gets the CSP but no offline notice", () => {
   const page = viewerHtml("<html><head></head><body><main>cards</main></body></html>", "x", "<svg></svg>");
   assert.match(page, /Content-Security-Policy/);
-  assert.doesNotMatch(page, /osr-offline|osr-panel-toggle/);
+  assert.doesNotMatch(page, /osr-offline/);
 });
 
 test("mapIsMine: only the window whose folders hold the lesson (its checkout or the agent's folder) opens the map", () => {

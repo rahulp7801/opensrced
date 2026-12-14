@@ -164,3 +164,32 @@ test("buildCodeMap: Rust is read when cargo is installed (functions and calls), 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("buildCodeMap: a tsconfig extending an uninstalled package is dropped and retried; one printing traces doesn't hide the receipt", async () => {
+  const { buildCodeMap } = await load();
+  const dir = mkdtempSync(join(tmpdir(), "opensrcer-codemap-ts-"));
+  const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+  try {
+    git("init", "-q");
+    git("config", "user.email", "t@example.com");
+    git("config", "user.name", "t");
+    mkdirSync(join(dir, "src"));
+    mkdirSync(join(dir, "bench"));
+    // A fresh clone has no node_modules, so this extends target can't load (as in sindresorhus/ky).
+    writeFileSync(join(dir, "tsconfig.json"), '{ "extends": "@nobody/tsconfig", "include": ["src"] }\n');
+    // TypeScript prints its resolution trace to stdout before archify's receipt (as in colinhacks/zod).
+    writeFileSync(join(dir, "bench", "tsconfig.json"), '{ "compilerOptions": { "traceResolution": true }, "include": ["*.ts"] }\n');
+    writeFileSync(join(dir, "src", "add.ts"), "export function add(a: number, b: number) {\n  return a + b;\n}\n");
+    writeFileSync(join(dir, "src", "twice.ts"), 'import { add } from "./add";\n\nexport function twice(a: number) {\n  return add(a, a);\n}\n');
+    writeFileSync(join(dir, "bench", "run.ts"), 'import { twice } from "../src/twice";\n\nexport function bench() {\n  return twice(2);\n}\n');
+    git("add", "-A");
+    git("commit", "-qm", "init");
+
+    const { graph } = await buildCodeMap(dir, null);
+    const labels = graph.nodes.map((n) => n.label);
+    for (const l of ["add()", "twice()", "bench()"]) assert.ok(labels.includes(l), `${l} is mapped`);
+    assert.ok(edge(graph, "calls").includes("twice() -> add()"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

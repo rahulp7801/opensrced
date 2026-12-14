@@ -12,7 +12,7 @@
 import { execFile, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -71,17 +71,18 @@ export async function mapCheckout(source, work, signal, timeoutMs = TIMEOUT_MS) 
   }
   const files = listed.filter((e) => !e.startsWith("120000 ")).map((e) => e.slice(e.indexOf("\t") + 1));
   const facts = [];
-  for (const [language, ext] of Object.entries(LANGUAGES)) {
+  const languages = [
+    ...Object.entries(LANGUAGES).map(([language, ext]) => ({ language, ext })),
+    ...Object.entries(TOOLCHAIN_LANGUAGES).map(([language, t]) => ({ language, ...t })),
+  ];
+  for (const { language, ext, name, probe } of languages) {
     if (!files.some((f) => ext.test(f))) continue;
-    facts.push(await analyze(source, language, join(work, `facts-${language}`), signal, timeoutMs));
-  }
-  for (const [language, { name, ext, probe }] of Object.entries(TOOLCHAIN_LANGUAGES)) {
-    if (!files.some((f) => ext.test(f))) continue;
-    if (!installed(probe)) { process.stderr.write(`opensrcer: ${probe[0]} isn't installed, so the code map shows this repository's ${name} files without their functions.\n`); continue; }
+    if (probe && !installed(probe)) { process.stderr.write(`opensrcer: ${probe[0]} isn't installed, so the code map shows this repository's ${name} files without their functions.\n`); continue; }
+    // One language archify can't read still leaves the others, and its files, on the map.
     try {
       facts.push(await analyze(source, language, join(work, `facts-${language}`), signal, timeoutMs));
     } catch (error) {
-      if (!(error instanceof CodeMapError) || signal?.aborted) throw error;
+      if (!(error instanceof CodeMapError) || error.timedOut || signal?.aborted) throw error;
       process.stderr.write(`opensrcer: ${error.message} The code map shows those files without their functions.\n`);
     }
   }
@@ -92,25 +93,43 @@ export async function mapCheckout(source, work, signal, timeoutMs = TIMEOUT_MS) 
 const ENV_KEPT = ["PATH", "Path", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LANG", "ELECTRON_RUN_AS_NODE", "CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"];
 export const archifyEnv = (env = process.env) => Object.fromEntries(ENV_KEPT.filter((k) => env[k] !== undefined).map((k) => [k, env[k]]));
 
+/** A tsconfig a fresh clone can't load (it extends a package from node_modules) is dropped
+ *  and the run retried: archify then reads those files with TypeScript's defaults. */
+const TSCONFIG_RETRIES = 10;
+
 async function analyze(source, language, out, signal, timeoutMs) {
+  for (let attempt = 0; ; attempt++) {
+    const result = await analyzeOnce(source, language, `${out}-${attempt}`, signal, timeoutMs);
+    if (result.facts) return result.facts;
+    const d = result.diagnostic;
+    const file = d?.code === "extract/tsconfig-invalid" ? resolve(String(d.subject?.file ?? "")) : "";
+    const inside = file.startsWith(resolve(source) + sep) && /[\\/][jt]sconfig[^\\/]*\.json$/i.test(file) && existsSync(file);
+    if (!inside || attempt >= TSCONFIG_RETRIES) throw new CodeMapError(`archify could not analyze the ${language} files: ${d?.message ?? "no facts"}`.slice(0, 500));
+    rmSync(file);
+  }
+}
+
+async function analyzeOnce(source, language, out, signal, timeoutMs) {
   let stdout;
   try {
     // --fail-on never: findings are not failures here; a broken run still says so in its receipt.
     ({ stdout } = await run(process.execPath, [CHECK, source, "--language", language, "--out", out, "--fail-on", "never", "--json"], { env: archifyEnv(), signal, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, windowsHide: true }));
   } catch (error) {
-    if (error.killed) throw new CodeMapError(`The code map took longer than ${Math.round(timeoutMs / 60_000)} minutes on this checkout.`);
+    if (error.killed) throw Object.assign(new CodeMapError(`The code map took longer than ${Math.round(timeoutMs / 60_000)} minutes on this checkout.`), { timedOut: true });
     stdout = error.stdout ?? "";
     if (!stdout) throw new CodeMapError(`archify failed on the ${language} files: ${String(error.stderr ?? error.message).trim().split("\n").slice(-2).join(" ").slice(0, 400)}`);
   }
-  let receipt;
-  try { receipt = JSON.parse(stdout); } catch { throw new CodeMapError(`archify's ${language} analysis answered with something other than its receipt.`); }
-  if (receipt.status === "error" || !existsSync(join(out, "raw-facts.json"))) {
-    throw new CodeMapError(`archify could not analyze the ${language} files: ${receipt.diagnostics?.[0]?.message ?? receipt.status}`.slice(0, 500));
+  // The receipt is the last top-level object: a repository's tsconfig can make TypeScript
+  // print before it (traceResolution, listFiles).
+  let receipt = null;
+  try { receipt = JSON.parse(stdout.slice(stdout.lastIndexOf("\n{\n") + 1)); } catch { /* no receipt: the facts file decides */ }
+  if (receipt?.status === "error" || !existsSync(join(out, "raw-facts.json"))) {
+    return { diagnostic: receipt?.diagnostics?.[0] ?? { message: receipt ? receipt.status : "it answered without its receipt" } };
   }
   const facts = JSON.parse(readFileSync(join(out, "raw-facts.json"), "utf8"));
   // The source text is the bulk of the facts and nothing below reads it.
   for (const f of facts.files ?? []) delete f.sourceText;
-  return facts;
+  return { facts };
 }
 
 /** graphify's id style: the path without its extension, then the name, lowercased, `_` between. */

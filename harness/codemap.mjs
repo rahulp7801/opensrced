@@ -144,7 +144,7 @@ async function analyzeOnce(source, language, out, signal, timeoutMs) {
   } catch (error) {
     if (error.killed) throw Object.assign(new CodeMapError(`The code map took longer than ${Math.round(timeoutMs / 60_000)} minutes on this checkout.`), { timedOut: true });
     // V8's out-of-memory report ends in a native stack, so the reason is found, not tailed.
-    if (/heap out of memory|Reached heap limit/i.test(String(error.stderr))) throw new CodeMapError(`archify ran out of memory on them (${Math.round(heapLimitMb())} MB); a machine with more memory maps them.`);
+    if (/heap out of memory|Reached heap limit/i.test(String(error.stderr))) throw new CodeMapError(`archify ran out of memory on them (${Math.round(heapLimitMb())} MB).`);
     stdout = error.stdout ?? "";
     if (!stdout) throw new CodeMapError(`archify failed on them (${String(error.stderr ?? error.message).trim().split("\n").slice(-2).join(" ").slice(0, 400)})`);
   }

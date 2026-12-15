@@ -191,7 +191,7 @@ test("packageTsconfigs: configs extending a package (never installed in a clone)
   }
 });
 
-test("buildCodeMap: a tsconfig extending an uninstalled package is dropped and retried; one printing traces doesn't hide the receipt", async () => {
+test("buildCodeMap: a tsconfig extending an uninstalled package is dropped and retried; one printing traces doesn't hide the receipt; fixtures are left out", async () => {
   const { buildCodeMap } = await load();
   const dir = mkdtempSync(join(tmpdir(), "opensrcer-codemap-ts-"));
   const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
@@ -209,6 +209,9 @@ test("buildCodeMap: a tsconfig extending an uninstalled package is dropped and r
     mkdirSync(join(dir, "broken"));
     writeFileSync(join(dir, "broken", "tsconfig.json"), '{\n  // deliberately malformed\n  "compilerOptions":\n}\n');
     writeFileSync(join(dir, "broken", "index.ts"), "export const x = 1;\n");
+    // Test data (as in babel/babel): left out, so archify never sees `import "";`, which its own schema rejects.
+    mkdirSync(join(dir, "test", "fixtures"), { recursive: true });
+    writeFileSync(join(dir, "test", "fixtures", "empty.ts"), 'import "";\nexport function fixture() {}\n');
     writeFileSync(join(dir, "src", "add.ts"), "export function add(a: number, b: number) {\n  return a + b;\n}\n");
     writeFileSync(join(dir, "src", "twice.ts"), 'import { add } from "./add";\n\nexport function twice(a: number) {\n  return add(a, a);\n}\n');
     writeFileSync(join(dir, "bench", "run.ts"), 'import { twice } from "../src/twice";\n\nexport function bench() {\n  return twice(2);\n}\n');
@@ -218,6 +221,7 @@ test("buildCodeMap: a tsconfig extending an uninstalled package is dropped and r
     const { graph } = await buildCodeMap(dir, null);
     const labels = graph.nodes.map((n) => n.label);
     for (const l of ["add()", "twice()", "bench()", "index.ts"]) assert.ok(labels.includes(l), `${l} is mapped`);
+    assert.ok(!labels.includes("empty.ts") && !labels.includes("fixture()"), "fixtures are not on the map");
     assert.ok(edge(graph, "calls").includes("twice() -> add()"));
   } finally {
     rmSync(dir, { recursive: true, force: true });

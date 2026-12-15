@@ -22,7 +22,7 @@ const VENDOR = fileURLToPath(new URL("./vendor/archify/", import.meta.url));
 const CHECK = join(VENDOR, "modules", "code-analysis", "bin", "check.mjs");
 export const ARCHIFY_COMMIT = JSON.parse(readFileSync(join(VENDOR, "archify.json"), "utf8")).commit;
 // Bump CONVERTER when toGraph or graphHtml output changes: with archify's commit it keys every cached map.
-const CONVERTER = 3;
+const CONVERTER = 4;
 export const CODEMAP_VERSION = `archify-${ARCHIFY_COMMIT.slice(0, 12)}-${CONVERTER}`;
 const TIMEOUT_MS = 15 * 60_000;
 
@@ -36,6 +36,13 @@ export const TOOLCHAIN_LANGUAGES = { rust: { name: "Rust", ext: /\.rs$/i, probe:
 const installed = ([cmd, ...args]) => spawnSync(cmd, args, { env: archifyEnv(), timeout: 10_000, windowsHide: true, stdio: "ignore" }).status === 0;
 
 export class CodeMapError extends Error {}
+
+/** Test data, not code to learn: left out of archify's run and of the map (babel/babel's
+ *  fixtures are ~19k files, some of them `import "";`, which archify's own schema rejects). */
+const FIXTURE_DIRS = ["fixtures", "fixture", "__fixtures__", "__snapshots__", "testdata"];
+const FIXTURE = new RegExp(`(?:^|/)(?:${FIXTURE_DIRS.join("|")})/`);
+// archify's --config replaces arrays whole, so its default excludes are repeated.
+const ARCHIFY_EXCLUDE = [...JSON.parse(readFileSync(join(VENDOR, "modules", "code-analysis", "config", "defaults.json"), "utf8")).exclude, ...FIXTURE_DIRS.map((d) => `**/${d}/**`)];
 
 /** The map of `top` at its HEAD commit: {graph, html, sha, cached, notes}. `notes` says what the
  *  map leaves out (a language archify couldn't read). Cached under
@@ -77,7 +84,9 @@ export async function mapCheckout(source, work, signal, timeoutMs = TIMEOUT_MS, 
   for (const entry of listed) {
     if (entry.startsWith("120000 ")) rmSync(join(source, entry.slice(entry.indexOf("\t") + 1)), { force: true });
   }
-  const files = listed.filter((e) => !e.startsWith("120000 ")).map((e) => e.slice(e.indexOf("\t") + 1));
+  const files = listed.filter((e) => !e.startsWith("120000 ")).map((e) => e.slice(e.indexOf("\t") + 1)).filter((f) => !FIXTURE.test(f));
+  const config = join(work, "archify-config.json");
+  writeFileSync(config, JSON.stringify({ exclude: ARCHIFY_EXCLUDE }));
   const facts = [];
   const languages = [
     ...Object.entries(LANGUAGES).map(([language, ext]) => ({ language, ext })),
@@ -88,7 +97,7 @@ export async function mapCheckout(source, work, signal, timeoutMs = TIMEOUT_MS, 
     if (probe && !installed(probe)) { note(`The map shows the ${name} files without their functions: ${probe[0]} isn't installed.`); continue; }
     // One language archify can't read still leaves the others, and its files, on the map.
     try {
-      facts.push(await analyze(source, language, join(work, `facts-${language}`), signal, timeoutMs, files));
+      facts.push(await analyze(source, language, join(work, `facts-${language}`), signal, timeoutMs, files, config));
     } catch (error) {
       if (!(error instanceof CodeMapError) || error.timedOut || signal?.aborted) throw error;
       note(`The map shows the ${name} files without their functions: ${error.message}`);
@@ -119,11 +128,11 @@ export function packageTsconfigs(source, files) {
   });
 }
 
-async function analyze(source, language, out, signal, timeoutMs, files = []) {
+async function analyze(source, language, out, signal, timeoutMs, files, config) {
   if (language === "ts") for (const f of packageTsconfigs(source, files)) rmSync(join(source, f), { force: true });
   const root = resolve(source) + sep;
   for (let attempt = 0; ; attempt++) {
-    const result = await analyzeOnce(source, language, `${out}-${attempt}`, signal, timeoutMs);
+    const result = await analyzeOnce(source, language, `${out}-${attempt}`, signal, timeoutMs, config);
     if (result.facts) return result.facts;
     const d = result.diagnostic;
     // The config archify names, or (when TypeScript fails on a malformed one) the one its message names.
@@ -136,11 +145,11 @@ async function analyze(source, language, out, signal, timeoutMs, files = []) {
 
 const heapLimitMb = () => getHeapStatistics().heap_size_limit / 2 ** 20;
 
-async function analyzeOnce(source, language, out, signal, timeoutMs) {
+async function analyzeOnce(source, language, out, signal, timeoutMs, config) {
   let stdout;
   try {
     // --fail-on never: findings are not failures here; a broken run still says so in its receipt.
-    ({ stdout } = await run(process.execPath, [CHECK, source, "--language", language, "--out", out, "--fail-on", "never", "--json"], { env: archifyEnv(), signal, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, windowsHide: true }));
+    ({ stdout } = await run(process.execPath, [CHECK, source, "--language", language, "--config", config, "--out", out, "--fail-on", "never", "--json"], { env: archifyEnv(), signal, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, windowsHide: true }));
   } catch (error) {
     if (error.killed) throw Object.assign(new CodeMapError(`The code map took longer than ${Math.round(timeoutMs / 60_000)} minutes on this checkout.`), { timedOut: true });
     // V8's out-of-memory report ends in a native stack, so the reason is found, not tailed.

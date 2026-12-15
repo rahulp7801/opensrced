@@ -18,6 +18,8 @@ try {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  // What a finished map leaves out (harness/codemap.mjs mapCheckout's notes) stays on screen with it.
+  const NOTE = "The map shows the Rust files without their functions: cargo isn't installed.";
   const sse = events => events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('');
   let builds = 0, queries = 0;
   await page.route('**/auth/profile', route => route.fulfill({ json: { sub: 'graph-test', name: 'Graph tester' } }));
@@ -30,7 +32,7 @@ try {
       const current = builds;
       if (current === 1) assert.equal(route.request().postDataJSON().repo_url, 'acme/project.name');
       if (current === 3) await new Promise(resolve => { releaseBuild = resolve; });
-      return route.fulfill({ contentType: 'text/event-stream', body: sse(current === 1 ? [{ error: 'Build fixture failed' }, { status: 'done' }] : [{ status: 'done', engine: 'graphify' }]) }).catch(() => {});
+      return route.fulfill({ contentType: 'text/event-stream', body: sse(current === 1 ? [{ error: 'Build fixture failed' }, { status: 'done' }] : [{ status: 'done', engine: 'archify', ...(current === 2 ? { notes: [NOTE] } : {}) }]) }).catch(() => {});
     }
     if (path === '/api/graph/query') {
       queries++;
@@ -47,6 +49,7 @@ try {
   assert.equal(await page.locator('iframe').count(), 0);
   await page.getByRole('button', { name: 'Build graph', exact: true }).click();
   await page.locator('iframe').waitFor();
+  await page.getByText(NOTE, { exact: true }).waitFor();
   await page.getByRole('button', { name: 'What does this repository do?', exact: true }).click();
   await page.getByText('The answer stream ended before completion. Please retry.', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'What does this repository do?', exact: true }).click();
@@ -64,7 +67,8 @@ try {
   await page.getByRole('button', { name: 'Build graph', exact: true }).waitFor();
   await page.evaluate(async () => { for (let i = 0; i < 10; i++) await new Promise(resolve => requestAnimationFrame(resolve)); });
   assert.equal(await page.locator('iframe').count(), 0, 'old build cannot mark the next repository ready');
+  assert.equal(await page.getByText(NOTE).count(), 0, "one repository's map notes don't follow to the next");
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({ dottedRepository: true, enterSubmits: true, terminalFailures: true, truncatedAnswer: true, cancelAndRetry: true, repositorySwitch: true }));
+  console.log(JSON.stringify({ dottedRepository: true, enterSubmits: true, terminalFailures: true, truncatedAnswer: true, cancelAndRetry: true, repositorySwitch: true, mapNotes: true }));
   await context.close();
 } finally { releaseBuild?.(); releaseQuery?.(); await browser.close(); }

@@ -83,14 +83,15 @@ export function unpackGraph(data: Buffer): StoredGraph {
 }
 
 type CodeMap = {
-  mapCheckout: (source: string, work: string, signal?: AbortSignal, timeoutMs?: number) => Promise<GraphData>;
+  mapCheckout: (source: string, work: string, signal?: AbortSignal, timeoutMs?: number, note?: (message: string) => void) => Promise<GraphData>;
   graphHtml: (graph: GraphData) => string;
 };
 /** harness/codemap.mjs, the one code map builder (archify) the harness and the site share. Loaded at
  *  run time from the app's directory: it is ESM, and it runs its vendored archify by file path. */
 const codeMap = () => (new Function("p", "return import(p)") as (p: string) => Promise<CodeMap>)(pathToFileURL(join(process.cwd(), "harness", "codemap.mjs")).href);
 
-export async function buildGraphWorker(repo: string, token: string | null, signal?: AbortSignal, progress: (message: string) => void = () => {}): Promise<StoredGraph> {
+/** `note` hears what the map leaves out (a language archify couldn't read), for the user to see with the map. */
+export async function buildGraphWorker(repo: string, token: string | null, signal?: AbortSignal, progress: (message: string) => void = () => {}, note: (message: string) => void = progress): Promise<StoredGraph> {
   const root = await mkdtemp(join(tmpdir(), "opensrcer-graph-"));
   const source = join(root, "repo");
   const env = childEnv({});
@@ -101,7 +102,7 @@ export async function buildGraphWorker(repo: string, token: string | null, signa
     progress("Reading the code...");
     // The clone's links are removed first; archify gets no tokens (codemap.mjs archifyEnv).
     const { mapCheckout, graphHtml } = await codeMap();
-    const graph = await mapCheckout(source, root, signal, graphLimits().timeoutMs);
+    const graph = await mapCheckout(source, root, signal, graphLimits().timeoutMs, note);
     return parseStoredGraph({ graph, html: graphHtml(graph), revision: stdout.trim(), created_at: new Date().toISOString() });
   } finally { await rm(root, { recursive: true, force: true }); }
 }

@@ -4,7 +4,7 @@ import { GRAPH_MAX_BYTES, unpackGraph, type StoredGraph } from "./graph-worker";
 import { assertWorkerProtocol } from "./worker-protocol";
 import { GRAPH_EGRESS } from "./sandbox-egress";
 
-export async function buildCloudGraph(repo: string, token: string | null, signal: AbortSignal, progress: (message: string) => void, release: () => void | Promise<void>): Promise<StoredGraph> {
+export async function buildCloudGraph(repo: string, token: string | null, signal: AbortSignal, progress: (message: string) => void, release: () => void | Promise<void>, note: (message: string) => void = progress): Promise<StoredGraph> {
   const snapshotId = process.env.OPENSRCER_WORKER_SNAPSHOT_ID;
   let sandbox: Sandbox | undefined;
   const outputPath = `/tmp/opensrcer-graph-${randomBytes(16).toString("hex")}.json.gz`;
@@ -24,7 +24,7 @@ export async function buildCloudGraph(repo: string, token: string | null, signal
         if (!line.trim()) continue;
         const event = JSON.parse(line);
         if (event.error) throw new Error("Graph build failed or exceeded its limits.");
-        if (typeof event.message === "string") progress(event.message);
+        if (typeof event.message === "string") (event.status === "note" ? note : progress)(event.message);
       }
     }
     if ((await command.wait({ signal })).exitCode !== 0) throw new Error("Graph build failed");

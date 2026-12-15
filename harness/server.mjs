@@ -635,7 +635,7 @@ async function callTool(name, args) {
     const start = (await git(top, ["rev-parse", "HEAD"])).trim();
     writeFileSync(lessonFile(L.id), JSON.stringify({ id: L.id, repo, dir: top, sha: built.sha, start }));
     const communities = new Set(built.graph.nodes.map((n) => n.community)).size;
-    const map = `Code map (archify, commit ${built.sha.slice(0, 7)}${built.cached ? ", cached" : ""}): ${built.graph.nodes.length} nodes in ${communities} communities.${sendGraph ? "" : " It is too large to send, so steps s1, s3 and s7 are graded without it."}`;
+    const map = `Code map (archify, commit ${built.sha.slice(0, 7)}${built.cached ? ", cached" : ""}): ${built.graph.nodes.length} nodes in ${communities} communities.${sendGraph ? "" : " It is too large to send, so steps s1, s3 and s7 are graded without it."}${(built.notes ?? []).map((n) => ` ${n}`).join("")}`;
     const file = await mapForPane(L.id);
     const unread = said === null ? "\n(Couldn't read the issue's replies, so the graders see the issue without them: tell the user about any requirement a maintainer set there.)" : "";
     // A closed issue still teaches (its fix is known), but there's nothing to contribute from it: say so up front.

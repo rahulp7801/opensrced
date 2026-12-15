@@ -12,6 +12,7 @@
 import { execFile, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { getHeapStatistics } from "node:v8";
 import { basename, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -27,43 +28,50 @@ const TIMEOUT_MS = 15 * 60_000;
 
 /** archify's adapters that need nothing but Node, and the files each reads. */
 export const LANGUAGES = { py: /\.pyi?$/i, ts: /\.(?:[mc]?[jt]s|[jt]sx)$/i, java: /\.java$/i };
+const NAMES = { py: "Python", ts: "JavaScript/TypeScript", java: "Java" };
 /** archify's adapters that need a toolchain, run only where it's installed: a Rust
- *  contributor has cargo. Without it, or when archify fails on the repository, those
- *  files are mapped as files only and stderr says why.
+ *  contributor has cargo. Without it, those files are mapped as files only, and a note says so.
  *  ponytail: Go works the same way (`go version`); add it once a run with go installed has checked its facts. */
 export const TOOLCHAIN_LANGUAGES = { rust: { name: "Rust", ext: /\.rs$/i, probe: ["cargo", "--version"] } };
 const installed = ([cmd, ...args]) => spawnSync(cmd, args, { env: archifyEnv(), timeout: 10_000, windowsHide: true, stdio: "ignore" }).status === 0;
 
 export class CodeMapError extends Error {}
 
-/** The map of `top` at its HEAD commit: {graph, html, sha, cached}. Cached under
+/** The map of `top` at its HEAD commit: {graph, html, sha, cached, notes}. `notes` says what the
+ *  map leaves out (a language archify couldn't read). Cached under
  *  `cacheRoot/<CODEMAP_VERSION>/<sha>` when a cacheRoot is given. Throws CodeMapError. */
 export async function buildCodeMap(top, cacheRoot, { signal } = {}) {
   const sha = (await git(["-C", top, "rev-parse", "HEAD"], signal)).trim();
   const cache = cacheRoot ? join(cacheRoot, CODEMAP_VERSION, sha) : "";
   if (cache && existsSync(join(cache, "graph.json")) && existsSync(join(cache, "graph.html"))) {
-    return { graph: JSON.parse(readFileSync(join(cache, "graph.json"), "utf8")), html: readFileSync(join(cache, "graph.html"), "utf8"), sha, cached: true };
+    const notes = existsSync(join(cache, "notes.json")) ? JSON.parse(readFileSync(join(cache, "notes.json"), "utf8")) : [];
+    return { graph: JSON.parse(readFileSync(join(cache, "graph.json"), "utf8")), html: readFileSync(join(cache, "graph.html"), "utf8"), sha, cached: true, notes };
   }
   const root = mkdtempSync(join(tmpdir(), "opensrcer-map-"));
   const source = join(root, "repo");
   try {
     // The commit, not the working tree: untracked files (node_modules, builds) stay out of it.
     await git(["clone", "-q", "--shared", top, source], signal, 120_000);
-    const graph = await mapCheckout(source, root, signal);
+    const notes = [];
+    const graph = await mapCheckout(source, root, signal, TIMEOUT_MS, (note) => notes.push(note));
     const html = graphHtml(graph);
     if (cache) {
       mkdirSync(cache, { recursive: true });
+      writeFileSync(join(cache, "notes.json"), JSON.stringify(notes));
       writeFileSync(join(cache, "graph.json"), JSON.stringify(graph));
       writeFileSync(join(cache, "graph.html"), html);
     }
-    return { graph, html, sha, cached: false };
+    return { graph, html, sha, cached: false, notes };
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 }
 
-/** The graph of a disposable checkout `source` (its links are removed). `work` holds archify's output. */
-export async function mapCheckout(source, work, signal, timeoutMs = TIMEOUT_MS) {
+const stderrNote = (note) => process.stderr.write(`opensrcer: ${note}\n`);
+
+/** The graph of a disposable checkout `source` (its links are removed). `work` holds archify's
+ *  output. `note` hears what the map leaves out, in words for the user. */
+export async function mapCheckout(source, work, signal, timeoutMs = TIMEOUT_MS, note = stderrNote) {
   const listed = (await git(["-C", source, "ls-files", "--stage", "-z"], signal)).split("\0").filter(Boolean);
   // Repository links are removed before anything reads the clone: none can point the parser outside it.
   for (const entry of listed) {
@@ -75,15 +83,15 @@ export async function mapCheckout(source, work, signal, timeoutMs = TIMEOUT_MS) 
     ...Object.entries(LANGUAGES).map(([language, ext]) => ({ language, ext })),
     ...Object.entries(TOOLCHAIN_LANGUAGES).map(([language, t]) => ({ language, ...t })),
   ];
-  for (const { language, ext, name, probe } of languages) {
+  for (const { language, ext, name = NAMES[language], probe } of languages) {
     if (!files.some((f) => ext.test(f))) continue;
-    if (probe && !installed(probe)) { process.stderr.write(`opensrcer: ${probe[0]} isn't installed, so the code map shows this repository's ${name} files without their functions.\n`); continue; }
+    if (probe && !installed(probe)) { note(`The map shows the ${name} files without their functions: ${probe[0]} isn't installed.`); continue; }
     // One language archify can't read still leaves the others, and its files, on the map.
     try {
       facts.push(await analyze(source, language, join(work, `facts-${language}`), signal, timeoutMs, files));
     } catch (error) {
       if (!(error instanceof CodeMapError) || error.timedOut || signal?.aborted) throw error;
-      process.stderr.write(`opensrcer: ${error.message} The code map shows those files without their functions.\n`);
+      note(`The map shows the ${name} files without their functions: ${error.message}`);
     }
   }
   return toGraph(facts, files);
@@ -121,10 +129,12 @@ async function analyze(source, language, out, signal, timeoutMs, files = []) {
     // The config archify names, or (when TypeScript fails on a malformed one) the one its message names.
     const named = [d?.subject?.file, ...(String(d?.message ?? "").match(/[^\s'"=]+\.json/g) ?? [])]
       .filter(Boolean).map((f) => resolve(source, String(f))).find((f) => f.startsWith(root) && TSCONFIG.test(f) && existsSync(f));
-    if (language !== "ts" || !named || attempt >= TSCONFIG_RETRIES) throw new CodeMapError(`archify could not analyze the ${language} files: ${d?.message ?? "no facts"}`.slice(0, 500));
+    if (language !== "ts" || !named || attempt >= TSCONFIG_RETRIES) throw new CodeMapError(`archify couldn't read them (${d?.message ?? "no facts"})`.slice(0, 500));
     rmSync(named);
   }
 }
+
+const heapLimitMb = () => getHeapStatistics().heap_size_limit / 2 ** 20;
 
 async function analyzeOnce(source, language, out, signal, timeoutMs) {
   let stdout;
@@ -133,8 +143,10 @@ async function analyzeOnce(source, language, out, signal, timeoutMs) {
     ({ stdout } = await run(process.execPath, [CHECK, source, "--language", language, "--out", out, "--fail-on", "never", "--json"], { env: archifyEnv(), signal, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, windowsHide: true }));
   } catch (error) {
     if (error.killed) throw Object.assign(new CodeMapError(`The code map took longer than ${Math.round(timeoutMs / 60_000)} minutes on this checkout.`), { timedOut: true });
+    // V8's out-of-memory report ends in a native stack, so the reason is found, not tailed.
+    if (/heap out of memory|Reached heap limit/i.test(String(error.stderr))) throw new CodeMapError(`archify ran out of memory on them (${Math.round(heapLimitMb())} MB); a machine with more memory maps them.`);
     stdout = error.stdout ?? "";
-    if (!stdout) throw new CodeMapError(`archify failed on the ${language} files: ${String(error.stderr ?? error.message).trim().split("\n").slice(-2).join(" ").slice(0, 400)}`);
+    if (!stdout) throw new CodeMapError(`archify failed on them (${String(error.stderr ?? error.message).trim().split("\n").slice(-2).join(" ").slice(0, 400)})`);
   }
   // The receipt is the last top-level object: a repository's tsconfig can make TypeScript
   // print before it (traceResolution, listFiles).

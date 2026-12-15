@@ -10,7 +10,7 @@ import type { GraphData } from "../graph";
 type CodeMap = {
   toGraph: (facts: unknown[], files?: string[]) => GraphData;
   graphHtml: (graph: GraphData) => string;
-  buildCodeMap: (top: string, cacheRoot: string | null) => Promise<{ graph: GraphData; html: string; sha: string; cached: boolean }>;
+  buildCodeMap: (top: string, cacheRoot: string | null) => Promise<{ graph: GraphData; html: string; sha: string; cached: boolean; notes: string[] }>;
   CODEMAP_VERSION: string;
   VIEW_MAX_NODES: number;
   packageTsconfigs: (source: string, files: string[]) => string[];
@@ -125,7 +125,7 @@ test("buildCodeMap: archify on a real checkout's commit, untracked files left ou
     assert.ok(edge(built.graph, "imports_from").includes("core.py -> fill.py"));
     assert.ok(existsSync(join(cache, CODEMAP_VERSION, built.sha, "graph.json")));
     const again = await buildCodeMap(dir, cache);
-    assert.deepEqual([again.cached, again.graph], [true, built.graph]);
+    assert.deepEqual([again.cached, again.graph, again.notes], [true, built.graph, []]);
 
     // A committed link to outside the checkout (as git stores one: mode 120000, its target as the blob).
     const blob = execFileSync("git", ["-C", dir, "hash-object", "-w", "--stdin"], { input: "../../etc/passwd", encoding: "utf8" }).trim();
@@ -153,13 +153,15 @@ test("buildCodeMap: Rust is read when cargo is installed (functions and calls), 
     git("add", "-A");
     git("commit", "-qm", "init");
 
-    const { graph } = await buildCodeMap(dir, null);
+    const { graph, notes } = await buildCodeMap(dir, null);
     const labels = graph.nodes.map((n) => n.label).sort();
     if (spawnSync("cargo", ["--version"], { stdio: "ignore" }).status === 0) {
       assert.deepEqual(labels, ["add()", "lib.rs", "twice()"]);
       assert.deepEqual(edge(graph, "calls"), ["twice() -> add()"]);
+      assert.deepEqual(notes, []);
     } else {
       assert.deepEqual(labels, ["lib.rs"], "without cargo, the file alone");
+      assert.deepEqual(notes, ["The map shows the Rust files without their functions: cargo isn't installed."], "and the map says so");
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

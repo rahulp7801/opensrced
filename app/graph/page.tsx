@@ -47,6 +47,8 @@ export default function GraphPage() {
   const [buildStatus, setBuildStatus] = useState<BuildStatus>("idle");
   const [buildMessages, setBuildMessages] = useState<BuildMessage[]>([]);
   const [engine, setEngine] = useState<GraphEngine>(null);
+  // What the finished map leaves out (a language archify couldn't read), from the build.
+  const [mapNotes, setMapNotes] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<QueryResult[]>([]);
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -101,6 +103,7 @@ export default function GraphPage() {
     const m = parseRepo(repoUrl);
     setResults([]);
     setBuildMessages([]);
+    setMapNotes([]);
     setOwner(m?.owner ?? "");
     setRepo(m?.name ?? "");
     setBuildStatus("idle");
@@ -228,6 +231,7 @@ export default function GraphPage() {
     setRepo(m.name);
     setBuildStatus("building");
     setBuildMessages([]);
+    setMapNotes([]);
     setResults([]);
 
     try {
@@ -245,6 +249,7 @@ export default function GraphPage() {
         percent?: number;
         phase?: string;
         engine?: string;
+        notes?: unknown;
       }>(res)) {
         if (buildRequest.current !== controller) return;
         if (payload.error) throw new Error(payload.error);
@@ -259,6 +264,7 @@ export default function GraphPage() {
           ]);
         }
         if (payload.status === "done") {
+          setMapNotes(Array.isArray(payload.notes) ? payload.notes.filter((n): n is string => typeof n === "string") : []);
           setBuildStatus("ready");
           setEngine((payload.engine as GraphEngine) ?? "archify");
           return;
@@ -522,6 +528,12 @@ export default function GraphPage() {
           </span>
         )}
       </form>
+
+      {buildStatus === "ready" && mapNotes.length > 0 && (
+        <div role="note" className="card mt-4 px-5 py-3">
+          {mapNotes.map((note, i) => <p key={i} className="text-[13px] text-paper-muted">{note}</p>)}
+        </div>
+      )}
 
       {/* Build progress — kept on screen for a failed build too. Hiding it on
           error meant the log flashed past and the page fell back to the empty

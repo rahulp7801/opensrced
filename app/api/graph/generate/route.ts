@@ -56,10 +56,13 @@ export async function POST(req: NextRequest) {
       const send = (event: Record<string, unknown>) => { if (!cancelled && !req.signal.aborted) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`)); };
       try {
         const progress = (message: string) => send({ status: "progress", message });
-        const graph = cloudExecution() ? await buildCloudGraph(repo, token, signal, progress, release) : await buildGraphWorker(repo, token, signal, progress);
+        // What the map leaves out, shown with the finished map (not just in the build log).
+        const notes: string[] = [];
+        const note = (message: string) => { notes.push(message); progress(message); };
+        const graph = cloudExecution() ? await buildCloudGraph(repo, token, signal, progress, release, note) : await buildGraphWorker(repo, token, signal, progress, note);
         progress("Saving graph...");
         await saveStoredGraph(userId, repo, graph, access);
-        send({ status: "done", message: `Built ${graph.graph.nodes.length} nodes and ${graph.graph.links.length} edges.`, owner, repo: name, engine: "archify" });
+        send({ status: "done", message: `Built ${graph.graph.nodes.length} nodes and ${graph.graph.links.length} edges.`, owner, repo: name, engine: "archify", notes });
       } catch {
         send({ error: signal.aborted ? "Graph build timed out. Try a smaller repository." : "Graph build failed or exceeded its limits. Check the graph runtime and try a smaller repository." });
       } finally {

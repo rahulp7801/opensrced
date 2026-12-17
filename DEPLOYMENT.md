@@ -410,10 +410,35 @@ Still open:
 - Load-test authenticated scans and real jobs against an agreed workload and
   provider budget; health endpoint concurrency is only a smoke test.
 
-The graph worker was also exercised locally against this public repository:
-1,322 nodes and 2,798 edges in 15.5 seconds, with no provider credentials.
-Its pinned Python dependencies passed pip-audit. This is a local runtime check,
-not a Vercel deployment test. Graphs are capped at 8 MB and builds at four minutes.
+Code maps (archify, `harness/codemap.mjs`) were built on the production
+worker snapshot through the site's own hosted path (`lib/cloud-graph.ts`) on
+December 14–15, 2026: pallets/itsdangerous 179 nodes in 5 s, vitejs/vite 7,069
+in 18 s, facebook/react 33,599 in 40 s, django/django 46,701 in 36 s,
+babel/babel 22,556 in 181 s. microsoft/vscode's TypeScript runs out of memory on
+the 4 GB worker, so its map shows those files only and says so. The generate
+route stops a build at 260 s; the gzipped graph is capped at 32 MB.
+
+## Publishing a harness release
+
+The plugin, the npm package and the VS Code extension ship the same server
+(`harness/`), at one version.
+
+1. Bump the version in `harness/.claude-plugin/plugin.json`,
+   `harness/server.mjs` (`VERSION`), `harness/package.json` and
+   `vscode/package.json` (`lib/__tests__/harness-plugin.test.ts` keeps them
+   equal). Push to `main`: Claude Code users get it from the marketplace with
+   `/plugin update`.
+2. npm (`opensrcer-mcp`, not yet published): `cd harness && npm publish`
+   after `npm login`. To try the package first, `npm pack`, install the
+   tarball in an empty folder and run `node_modules/opensrcer-mcp/server.mjs`.
+3. VS Code Marketplace (publisher `opensrcer`): `cd vscode && npm run package`
+   builds `opensrcer-<version>.vsix` (about 3 MB, archify included). Check the
+   packaged files alone with `EXT_PATH=<the unzipped .vsix's extension/ folder>
+   node test/vscode/run.mjs`, then `npx -y @vscode/vsce@3 login opensrcer` (an
+   Azure DevOps token with Marketplace › Manage) and
+   `npx -y @vscode/vsce@3 publish --packagePath opensrcer-<version>.vsix`.
+4. Once both are out, drop the "not published yet" lines from `README.md` and
+   `harness/README.md`.
 
 ## Public repository secret review
 

@@ -56,7 +56,7 @@ const STEPS: { title: string; copy: string; proof: React.ReactNode }[] = [
     copy: "Before anything changes, see what the change would touch: who calls it, what depends on it, and why the fix belongs where it does.",
     proof: (
       <p className={MONO_META}>
-        <span className="text-paper">render_template()</span> · 31 places depend on it
+        <span className="text-paper">render_template()</span> · 40 places depend on it
         <br />
         pallets/flask, on the Explore map
       </p>
@@ -255,7 +255,7 @@ export function HeroHeadline({ children }: { children?: React.ReactNode }) {
         </div>
         <figure className="mx-auto w-full max-w-[460px] lg:max-w-none">
           <figcaption className="font-mono text-[11.5px] leading-[1.6] tracking-[0.02em] text-paper-faint">
-            <span className="fig-tag">fig. 1</span>a sketch · on the real Explore map of pallets/flask, 31 places depend on render_template()
+            <span className="fig-tag">fig. 1</span>a sketch · on the real Explore map of pallets/flask, 40 places depend on render_template()
           </figcaption>
           <CodeMap label="render_template()" className="mt-4 w-full" />
         </figure>

@@ -61,8 +61,12 @@ ${(await result.stderr()).slice(-1500)}`);
   // Its own venv: pip into the system Python collides with Debian's packages.
   await run('bash', ['-c', 'set -e; python3 -m venv /opt/pre-commit; /opt/pre-commit/bin/pip install --no-cache-dir pre-commit==4.0.1; ln -sf /opt/pre-commit/bin/pre-commit /usr/local/bin/pre-commit'], true);
   await run('bash', ['-c', 'set -euo pipefail; cd /tmp; curl -fsSLO https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz; echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks_8.30.1_linux_x64.tar.gz" | sha256sum -c -; tar -xzf gitleaks_8.30.1_linux_x64.tar.gz gitleaks; install gitleaks /usr/local/bin/gitleaks'], true);
+  // Go: the code map reads Go functions and calls with it (archify's Go adapter, offline), and Go
+  // repos' tests have a toolchain when their recipe pins none (mise's pinned go comes first on PATH).
+  await run('bash', ['-c', 'set -euo pipefail; cd /tmp; curl -fsSLO https://go.dev/dl/go1.27.5.linux-amd64.tar.gz; echo "174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91  go1.27.5.linux-amd64.tar.gz" | sha256sum -c -; rm -rf /usr/local/go; tar -C /usr/local -xzf go1.27.5.linux-amd64.tar.gz; rm go1.27.5.linux-amd64.tar.gz; ln -sf /usr/local/go/bin/go /usr/local/go/bin/gofmt /usr/local/bin/'], true);
   // `script` (util-linux) gives the hosted Claude sign-in its terminal (lib/hosted-sign-in.ts).
   for (const cmd of ['node', 'git', 'gh', 'claude', 'gitleaks', 'yarn', 'uv', 'pre-commit', 'gcc', 'script']) await run(cmd, ['--version']);
+  await run('go', ['version']);
   await run('node', ['node_modules/typescript/bin/tsc', '-p', 'tsconfig.test.json']);
   await run('node', ['scripts/smoke-worker-tools.mjs']);
   await run('node', ['scripts/smoke-secret-gate.mjs']);

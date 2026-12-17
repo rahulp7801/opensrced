@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { GraphData } from "../graph";
 
@@ -139,34 +139,56 @@ test("buildCodeMap: archify on a real checkout's commit, untracked files left ou
   }
 });
 
-test("buildCodeMap: Rust is read when cargo is installed (functions and calls), files only when it isn't", async () => {
-  const { buildCodeMap } = await load();
-  const dir = mkdtempSync(join(tmpdir(), "opensrcer-codemap-rs-"));
-  const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
-  try {
-    git("init", "-q");
-    git("config", "user.email", "t@example.com");
-    git("config", "user.name", "t");
-    mkdirSync(join(dir, "src"));
-    writeFileSync(join(dir, "Cargo.toml"), '[package]\nname = "adder"\nversion = "0.1.0"\nedition = "2021"\n');
-    writeFileSync(join(dir, "src", "lib.rs"), "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n\npub fn twice(a: i32) -> i32 {\n    add(a, a)\n}\n");
-    git("add", "-A");
-    git("commit", "-qm", "init");
+// A toolchain language: read when its tool is installed (functions and calls), files only when it isn't.
+const TOOLCHAIN_CASES = [
+  {
+    name: "Rust", tool: ["cargo", "--version"], file: "lib.rs",
+    tree: {
+      "Cargo.toml": '[package]\nname = "adder"\nversion = "0.1.0"\nedition = "2021"\n',
+      "src/lib.rs": "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n\npub fn twice(a: i32) -> i32 {\n    add(a, a)\n}\n",
+    },
+    labels: ["add()", "lib.rs", "twice()"], calls: ["twice() -> add()"],
+  },
+  {
+    name: "Go", tool: ["go", "version"], file: "adder.go",
+    tree: {
+      "go.mod": "module example.com/adder\n\ngo 1.21\n",
+      "adder.go": "package adder\n\nfunc Add(a, b int) int {\n\treturn a + b\n}\n\nfunc Twice(a int) int {\n\treturn Add(a, a)\n}\n",
+    },
+    labels: ["Add()", "Twice()", "adder.go"], calls: ["Twice() -> Add()"],
+  },
+];
+for (const c of TOOLCHAIN_CASES) {
+  test(`buildCodeMap: ${c.name} is read when ${c.tool[0]} is installed (functions and calls), files only when it isn't`, async () => {
+    const { buildCodeMap } = await load();
+    const dir = mkdtempSync(join(tmpdir(), "opensrcer-codemap-tc-"));
+    const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+    try {
+      git("init", "-q");
+      git("config", "user.email", "t@example.com");
+      git("config", "user.name", "t");
+      for (const [path, text] of Object.entries(c.tree)) {
+        mkdirSync(dirname(join(dir, path)), { recursive: true });
+        writeFileSync(join(dir, path), text);
+      }
+      git("add", "-A");
+      git("commit", "-qm", "init");
 
-    const { graph, notes } = await buildCodeMap(dir, null);
-    const labels = graph.nodes.map((n) => n.label).sort();
-    if (spawnSync("cargo", ["--version"], { stdio: "ignore" }).status === 0) {
-      assert.deepEqual(labels, ["add()", "lib.rs", "twice()"]);
-      assert.deepEqual(edge(graph, "calls"), ["twice() -> add()"]);
-      assert.deepEqual(notes, []);
-    } else {
-      assert.deepEqual(labels, ["lib.rs"], "without cargo, the file alone");
-      assert.deepEqual(notes, ["The map shows the Rust files without their functions: cargo isn't installed."], "and the map says so");
+      const { graph, notes } = await buildCodeMap(dir, null);
+      const labels = graph.nodes.map((n) => n.label).sort();
+      if (spawnSync(c.tool[0], c.tool.slice(1), { stdio: "ignore" }).status === 0) {
+        assert.deepEqual(labels, c.labels);
+        assert.deepEqual(edge(graph, "calls"), c.calls);
+        assert.deepEqual(notes, []);
+      } else {
+        assert.deepEqual(labels, [c.file], `without ${c.tool[0]}, the file alone`);
+        assert.deepEqual(notes, [`The map shows the ${c.name} files without their functions: ${c.tool[0]} isn't installed.`], "and the map says so");
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+  });
+}
 
 test("packageTsconfigs: configs extending a package (never installed in a clone), not a path", async () => {
   const { packageTsconfigs } = await load();

@@ -6,7 +6,7 @@
 // worker all build it here, on Node alone: no Python, no model.
 //
 // archify reads Python, JavaScript/TypeScript and Java without any other tool, and
-// Rust when cargo is installed. A repository in another language gets a map of its
+// Rust and Go when cargo or go is installed. A repository in another language gets a map of its
 // files only.
 
 import { execFile, spawnSync } from "node:child_process";
@@ -22,7 +22,7 @@ const VENDOR = fileURLToPath(new URL("./vendor/archify/", import.meta.url));
 const CHECK = join(VENDOR, "modules", "code-analysis", "bin", "check.mjs");
 export const ARCHIFY_COMMIT = JSON.parse(readFileSync(join(VENDOR, "archify.json"), "utf8")).commit;
 // Bump CONVERTER when toGraph or graphHtml output changes: with archify's commit it keys every cached map.
-const CONVERTER = 4;
+const CONVERTER = 5;
 export const CODEMAP_VERSION = `archify-${ARCHIFY_COMMIT.slice(0, 12)}-${CONVERTER}`;
 const TIMEOUT_MS = 15 * 60_000;
 
@@ -30,9 +30,12 @@ const TIMEOUT_MS = 15 * 60_000;
 export const LANGUAGES = { py: /\.pyi?$/i, ts: /\.(?:[mc]?[jt]s|[jt]sx)$/i, java: /\.java$/i };
 const NAMES = { py: "Python", ts: "JavaScript/TypeScript", java: "Java" };
 /** archify's adapters that need a toolchain, run only where it's installed: a Rust
- *  contributor has cargo. Without it, those files are mapped as files only, and a note says so.
- *  ponytail: Go works the same way (`go version`); add it once a run with go installed has checked its facts. */
-export const TOOLCHAIN_LANGUAGES = { rust: { name: "Rust", ext: /\.rs$/i, probe: ["cargo", "--version"] } };
+ *  contributor has cargo, a Go one has go. Without it, those files are mapped as files only, and a note says so.
+ *  Go also needs a root go.mod (archify reads one module); without it the Go files stay files only, with a note. */
+export const TOOLCHAIN_LANGUAGES = {
+  rust: { name: "Rust", ext: /\.rs$/i, probe: ["cargo", "--version"] },
+  go: { name: "Go", ext: /\.go$/i, probe: ["go", "version"] },
+};
 const installed = ([cmd, ...args]) => spawnSync(cmd, args, { env: archifyEnv(), timeout: 10_000, windowsHide: true, stdio: "ignore" }).status === 0;
 
 export class CodeMapError extends Error {}
@@ -107,7 +110,9 @@ export async function mapCheckout(source, work, signal, timeoutMs = TIMEOUT_MS, 
 }
 
 /** archify parses untrusted code: it gets no tokens or secrets from this process, only what Node needs. */
-const ENV_KEPT = ["PATH", "Path", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LANG", "ELECTRON_RUN_AS_NODE", "CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"];
+const ENV_KEPT = ["PATH", "Path", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LANG", "ELECTRON_RUN_AS_NODE", "CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN",
+  // go run needs its build cache: GOCACHE, else %LocalAppData% (Windows) or XDG_CACHE_HOME/HOME.
+  "GOROOT", "GOPATH", "GOCACHE", "LOCALAPPDATA", "XDG_CACHE_HOME"];
 export const archifyEnv = (env = process.env) => Object.fromEntries(ENV_KEPT.filter((k) => env[k] !== undefined).map((k) => [k, env[k]]));
 
 // A tsconfig a fresh clone can't load is dropped, and archify reads those files with

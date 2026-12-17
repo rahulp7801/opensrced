@@ -9,7 +9,7 @@ The website is only needed once, to sign in and make a token; your lessons and c
 
 ## Install
 
-Lessons draw their code map on your machine with [archify](https://github.com/tt-a1i/archify)'s code analysis, bundled with opensrcer: nothing to install beyond Node and git. It reads Python, JavaScript/TypeScript and Java, and Rust when cargo is installed; in other languages the map shows the project's files.
+Lessons draw their code map on your machine with [archify](https://github.com/tt-a1i/archify)'s code analysis, bundled with opensrcer: nothing to install beyond Node and git. It reads Python, JavaScript/TypeScript and Java, and Rust or Go when cargo or go is installed; in other languages the map shows the project's files.
 
 ### Claude Code
 

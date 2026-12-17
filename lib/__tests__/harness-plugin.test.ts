@@ -169,6 +169,10 @@ test("the plugin server speaks MCP: initialize, tools, and calls that reach open
     const init = await request("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } });
     const { version } = JSON.parse(readFileSync(join(process.cwd(), "harness", ".claude-plugin", "plugin.json"), "utf8")) as { version: string };
     assert.deepEqual((init.result as { serverInfo: unknown }).serverInfo, { name: "opensrcer", version });
+    // One release, one version: the npm package and the VS Code extension ship this same server.
+    for (const pkg of ["harness/package.json", "vscode/package.json"]) {
+      assert.equal((JSON.parse(readFileSync(join(process.cwd(), pkg), "utf8")) as { version: string }).version, version, `${pkg} is at the plugin's version`);
+    }
     // Hosts without the plugin's skill get the workflow from the server itself.
     assert.match((init.result as { instructions: string }).instructions, /Call repo_profile .* before changing code/);
     notify("notifications/initialized");

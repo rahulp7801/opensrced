@@ -204,11 +204,14 @@ try {
   let cancelAttempts = 0;
   let revokeAttempts = 0;
   let invalidStartResponse = false;
+  // While set, a start request waits for the test to see "Starting…" (a busy CI runner
+  // could otherwise miss the 250 ms it lasts).
+  let holdStart = null;
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/run/agentic') {
       submissions.push(route.request().postDataJSON());
-      await new Promise(resolve => setTimeout(resolve, 250));
+      await (holdStart?.promise ?? new Promise(resolve => setTimeout(resolve, 250)));
       if (invalidStartResponse) {
         invalidStartResponse = false;
         return route.fulfill({ status: 202, json: {} });
@@ -293,8 +296,12 @@ try {
   for (const preview of [true, false]) {
     await page.goto(base + '/issues?repo=acme/app');
     const runResponse = page.waitForResponse(response => response.url().endsWith('/api/run/agentic'));
+    let release;
+    holdStart = { promise: new Promise(resolve => { release = resolve; }) };
     await page.getByRole('button', { name: preview ? 'Preview patch' : 'Fix it (you review first)', exact: true }).first().click();
     await page.getByRole('button', { name: 'Starting…', exact: true }).waitFor();
+    release();
+    holdStart = null;
     await runResponse;
     assert.equal(submissions.at(-1).dry_run, preview);
     assert.equal(submissions.at(-1).issue_number, 1);

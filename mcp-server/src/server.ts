@@ -43,6 +43,9 @@ const asCloned = exec ? " Sees the repository as cloned, not your edits: for tho
 // Clones of untrusted repos must not let a committed .lfsconfig make git-lfs
 // call an arbitrary URL during checkout (see lib/child-env.ts).
 process.env.GIT_LFS_SKIP_SMUDGE = "1";
+// Windows looks for a program in the current directory before PATH: a git.exe
+// committed to the repository this runs in must not run as git.
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
 
 const server = new McpServer(
   { name: "opensrcer-repo-tools", version: "0.1.0" },

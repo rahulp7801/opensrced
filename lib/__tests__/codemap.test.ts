@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { GraphData } from "../graph";
 
@@ -189,6 +189,40 @@ for (const c of TOOLCHAIN_CASES) {
     }
   });
 }
+
+// The harness runs in the repository the user has open. Windows looks for a program there before PATH,
+// and go and rustup obey its go.mod and rust-toolchain.toml.
+test("buildCodeMap: programs come from PATH, never from the repository the server runs in", () => {
+  const dir = mkdtempSync(join(tmpdir(), "opensrcer-codemap-cwd-"));
+  const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", cwd: tmpdir() });
+  try {
+    git("init", "-q");
+    git("config", "user.email", "t@example.com");
+    git("config", "user.name", "t");
+    writeFileSync(join(dir, "app.py"), "def f():\n    return 1\n");
+    writeFileSync(join(dir, "lib.go"), "package lib\n");
+    git("add", "-A");
+    git("commit", "-qm", "init");
+    if (process.platform === "win32") {
+      for (const name of ["git.exe", "go.exe"]) copyFileSync(join(process.env.SystemRoot ?? "C:/Windows", "System32", "whoami.exe"), join(dir, name));
+    }
+    // A fake go on PATH that says where it was asked from.
+    const bin = join(dir, "bin");
+    mkdirSync(bin);
+    if (process.platform !== "win32") writeFileSync(join(bin, "go"), `#!/bin/sh\npwd > "${join(bin, "asked-from")}"\nexit 1\n`, { mode: 0o755 });
+    // Claude Code sets this variable for its children; other hosts don't.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(nodefaultcurrentdirectoryinexepath|path)$/i.test(k))) as NodeJS.ProcessEnv;
+    env.PATH = `${bin}${delimiter}${process.env.PATH}`;
+    const script = `const { buildCodeMap } = await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "harness", "codemap.mjs")).href)});
+      const { graph } = await buildCodeMap(process.cwd(), null);
+      console.log(JSON.stringify(graph.nodes.map((n) => n.label).sort()));`;
+    const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: dir, env, encoding: "utf8" });
+    assert.deepEqual(JSON.parse(out), ["app.py", "f()", "lib.go"]);
+    if (process.platform !== "win32") assert.notEqual(realpathSync(readFileSync(join(bin, "asked-from"), "utf8").trim()), realpathSync(dir));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("packageTsconfigs: configs extending a package (never installed in a clone), not a path", async () => {
   const { packageTsconfigs } = await load();

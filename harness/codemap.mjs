@@ -13,7 +13,7 @@ import { execFile, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { getHeapStatistics } from "node:v8";
-import { basename, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -36,7 +36,13 @@ export const TOOLCHAIN_LANGUAGES = {
   rust: { name: "Rust", ext: /\.rs$/i, probe: ["cargo", "--version"] },
   go: { name: "Go", ext: /\.go$/i, probe: ["go", "version"] },
 };
-const installed = ([cmd, ...args]) => spawnSync(cmd, args, { env: archifyEnv(), timeout: 10_000, windowsHide: true, stdio: "ignore" }).status === 0;
+// Asked from a neutral directory: go and rustup obey a go.mod or rust-toolchain.toml where they run (and may download that toolchain).
+const installed = ([cmd, ...args]) => spawnSync(cmd, args, { cwd: tmpdir(), env: archifyEnv(), timeout: 10_000, windowsHide: true, stdio: "ignore" }).status === 0;
+
+// Windows looks for a program in the current directory before PATH, and the harness runs in whatever
+// repository is open: a git.exe committed there would run as git. This turns that off, for every
+// program this process starts (server.mjs's too) and, through ENV_KEPT, for archify's.
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
 
 export class CodeMapError extends Error {}
 
@@ -110,7 +116,7 @@ export async function mapCheckout(source, work, signal, timeoutMs = TIMEOUT_MS, 
 }
 
 /** archify parses untrusted code: it gets no tokens or secrets from this process, only what Node needs. */
-const ENV_KEPT = ["PATH", "Path", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LANG", "ELECTRON_RUN_AS_NODE", "CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN",
+const ENV_KEPT = ["PATH", "Path", "SystemRoot", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LANG", "ELECTRON_RUN_AS_NODE", "NoDefaultCurrentDirectoryInExePath", "CARGO_HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN",
   // go run needs its build cache: GOCACHE, else %LocalAppData% (Windows) or XDG_CACHE_HOME/HOME.
   "GOROOT", "GOPATH", "GOCACHE", "LOCALAPPDATA", "XDG_CACHE_HOME"];
 export const archifyEnv = (env = process.env) => Object.fromEntries(ENV_KEPT.filter((k) => env[k] !== undefined).map((k) => [k, env[k]]));
@@ -154,7 +160,7 @@ async function analyzeOnce(source, language, out, signal, timeoutMs, config) {
   let stdout;
   try {
     // --fail-on never: findings are not failures here; a broken run still says so in its receipt.
-    ({ stdout } = await run(process.execPath, [CHECK, source, "--language", language, "--config", config, "--out", out, "--fail-on", "never", "--json"], { env: archifyEnv(), signal, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, windowsHide: true }));
+    ({ stdout } = await run(process.execPath, [CHECK, source, "--language", language, "--config", config, "--out", out, "--fail-on", "never", "--json"], { cwd: dirname(out), env: archifyEnv(), signal, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024, windowsHide: true }));
   } catch (error) {
     if (error.killed) throw Object.assign(new CodeMapError(`The code map took longer than ${Math.round(timeoutMs / 60_000)} minutes on this checkout.`), { timedOut: true });
     // V8's out-of-memory report ends in a native stack, so the reason is found, not tailed.

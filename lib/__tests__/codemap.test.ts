@@ -7,6 +7,7 @@ import { delimiter, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { GraphData } from "../graph";
 
+type Toolchain = { name: string; ext: RegExp; probe: string[]; reads?: string };
 type CodeMap = {
   toGraph: (facts: unknown[], files?: string[]) => GraphData;
   graphHtml: (graph: GraphData) => string;
@@ -14,6 +15,10 @@ type CodeMap = {
   CODEMAP_VERSION: string;
   VIEW_MAX_NODES: number;
   packageTsconfigs: (source: string, files: string[]) => string[];
+  TOOLCHAIN_LANGUAGES: Record<"rust" | "go", Toolchain>;
+  unreadNote: (language: Toolchain, files: string[], facts: { files?: { path: string }[] }) => string;
+  cargoFeatures: (source: string, files: string[]) => Record<string, string[]>;
+  failureReason: (diagnostic?: { code: string; message: string; evidence: { code?: string | null } }) => string;
 };
 // Compiled tests run as CommonJS; the harness's module is ESM.
 const load = () => (new Function("p", "return import(p)") as (p: string) => Promise<CodeMap>)(pathToFileURL(join(process.cwd(), "harness", "codemap.mjs")).href);
@@ -219,6 +224,60 @@ test("buildCodeMap: programs come from PATH, never from the repository the serve
     const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], { cwd: dir, env, encoding: "utf8" });
     assert.deepEqual(JSON.parse(out), ["app.py", "f()", "lib.go"]);
     if (process.platform !== "win32") assert.notEqual(realpathSync(readFileSync(join(bin, "asked-from"), "utf8").trim()), realpathSync(dir));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("unreadNote: says so when a toolchain language's files were mostly skipped, not for a stray one", async () => {
+  const { unreadNote, TOOLCHAIN_LANGUAGES: { go, rust } } = await load();
+  const files = [...Array.from({ length: 10 }, (_, i) => `pkg/f${i}.go`), "README.md"];
+  const read = (n: number) => ({ files: files.slice(0, n).map((path) => ({ path })) });
+  assert.equal(unreadNote(go, files, read(10)), "");
+  assert.equal(unreadNote(go, files, read(9)), "", "one platform's file");
+  assert.equal(unreadNote(go, files, read(4)), "The map shows 6 of the 10 Go files without their functions: archify reads the module at the repository's root, for one platform.");
+  assert.equal(unreadNote(go, files, {}), "The map shows 10 of the 10 Go files without their functions: archify reads the module at the repository's root, for one platform.");
+  assert.equal(unreadNote(go, [], {}), "");
+  assert.equal(unreadNote({ ...rust, reads: undefined }, ["a.rs"], {}), "", "a language archify reads whole");
+});
+
+test("failureReason: the known cause, not archify's guess at a missing toolchain", async () => {
+  const { failureReason } = await load();
+  const message = "Go 1.18+ with its compiler is required.";
+  assert.equal(failureReason({ code: "extract/go-failed", message, evidence: { code: "ETIMEDOUT" } }), "archify stopped after 2 minutes on them");
+  assert.equal(failureReason({ code: "extract/go-failed", message, evidence: { code: "ENOBUFS" } }), "there is more in them than archify can hand over");
+  assert.match(failureReason({ code: "extract/go-module-missing", message, evidence: {} }), /there is no go\.mod there$/);
+  assert.equal(failureReason({ code: "extract/go-failed", message, evidence: { code: null } }), `archify couldn't read them (${message})`);
+  assert.equal(failureReason(undefined), "archify couldn't read them (no facts)");
+});
+
+test("buildCodeMap: a Rust crate's tests and optional features are on the map; a crate outside the workspace doesn't break it", async () => {
+  const { buildCodeMap, cargoFeatures } = await load();
+  const dir = mkdtempSync(join(tmpdir(), "opensrcer-codemap-feat-"));
+  const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+  const tree: Record<string, string> = {
+    "Cargo.toml": '[workspace]\nexclude = ["demo"]\n\n[package]\nname = "adder"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\ndefault = []\nextra = [\n  "more",\n]\nmore = []\n\n[lib]\nname = "adder"\n',
+    "src/lib.rs": '#[cfg(feature = "extra")]\npub mod extra;\n\npub fn add(a: i32) -> i32 {\n    a\n}\n',
+    "src/extra.rs": "pub fn gated() -> i32 {\n    1\n}\n",
+    "tests/it.rs": "#[test]\nfn adds() {\n    adder::add(1);\n}\n",
+    "demo/Cargo.toml": '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\nloud = []\n',
+    "demo/src/lib.rs": "pub fn demo() {}\n",
+  };
+  try {
+    git("init", "-q");
+    git("config", "user.email", "t@example.com");
+    git("config", "user.name", "t");
+    for (const [path, text] of Object.entries(tree)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    }
+    git("add", "-A");
+    git("commit", "-qm", "init");
+    assert.deepEqual(cargoFeatures(dir, [...Object.keys(tree), "gone/Cargo.toml"]), { adder: ["default", "extra", "more"], demo: ["loud"] });
+    if (spawnSync("cargo", ["--version"], { stdio: "ignore" }).status !== 0) return;
+    const { graph, notes } = await buildCodeMap(dir, null);
+    assert.deepEqual(graph.nodes.map((n) => n.label).filter((l) => l.endsWith("()")).sort(), ["add()", "adds()", "gated()"]);
+    assert.match(notes.join(), /shows 1 of the 4 Rust files without their functions/, "the crate outside the workspace");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -30,7 +30,7 @@ import { gzipSync } from "node:zlib";
 import { buildCodeMap, CodeMapError, CODEMAP_VERSION, ARCHIFY_COMMIT } from "./codemap.mjs";
 import { lessonMapData, overlayLevels, withOverlay, fileMapHtml, TEST_FILE, diffFiles } from "./graph.mjs";
 
-const VERSION = "0.3.39";
+const VERSION = "0.3.40";
 const BASE = (process.env.OPENSRCER_URL || "https://opensrced.vercel.app").replace(/\/+$/, "");
 // A host that doesn't fill in `${user_config.…}` (plugin .mcp.json) leaves the literal: that is no token.
 const TOKEN = /^\$\{/.test(process.env.OPENSRCER_TOKEN ?? "") ? "" : process.env.OPENSRCER_TOKEN || "";

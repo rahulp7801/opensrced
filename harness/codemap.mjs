@@ -21,8 +21,8 @@ const run = promisify(execFile);
 const VENDOR = fileURLToPath(new URL("./vendor/archify/", import.meta.url));
 const CHECK = join(VENDOR, "modules", "code-analysis", "bin", "check.mjs");
 export const ARCHIFY_COMMIT = JSON.parse(readFileSync(join(VENDOR, "archify.json"), "utf8")).commit;
-// Bump CONVERTER when toGraph or graphHtml output changes: with archify's commit it keys every cached map.
-const CONVERTER = 5;
+// Bump CONVERTER when toGraph or graphHtml output, or the notes, change: with archify's commit it keys every cached map.
+const CONVERTER = 6;
 export const CODEMAP_VERSION = `archify-${ARCHIFY_COMMIT.slice(0, 12)}-${CONVERTER}`;
 const TIMEOUT_MS = 15 * 60_000;
 
@@ -33,8 +33,8 @@ const NAMES = { py: "Python", ts: "JavaScript/TypeScript", java: "Java" };
  *  contributor has cargo, a Go one has go. Without it, those files are mapped as files only, and a note says so.
  *  Go also needs a root go.mod (archify reads one module); without it the Go files stay files only, with a note. */
 export const TOOLCHAIN_LANGUAGES = {
-  rust: { name: "Rust", ext: /\.rs$/i, probe: ["cargo", "--version"] },
-  go: { name: "Go", ext: /\.go$/i, probe: ["go", "version"] },
+  rust: { name: "Rust", ext: /\.rs$/i, probe: ["cargo", "--version"], reads: "the root workspace's crates and their tests, not examples, benches, proc macros or modules declared inside a macro" },
+  go: { name: "Go", ext: /\.go$/i, probe: ["go", "version"], reads: "the module at the repository's root, for one platform" },
 };
 // Asked from a neutral directory: go and rustup obey a go.mod or rust-toolchain.toml where they run (and may download that toolchain).
 const installed = ([cmd, ...args]) => spawnSync(cmd, args, { cwd: tmpdir(), env: archifyEnv(), timeout: 10_000, windowsHide: true, stdio: "ignore" }).status === 0;
@@ -94,25 +94,45 @@ export async function mapCheckout(source, work, signal, timeoutMs = TIMEOUT_MS, 
     if (entry.startsWith("120000 ")) rmSync(join(source, entry.slice(entry.indexOf("\t") + 1)), { force: true });
   }
   const files = listed.filter((e) => !e.startsWith("120000 ")).map((e) => e.slice(e.indexOf("\t") + 1)).filter((f) => !FIXTURE.test(f));
-  const config = join(work, "archify-config.json");
-  writeFileSync(config, JSON.stringify({ exclude: ARCHIFY_EXCLUDE }));
   const facts = [];
   const languages = [
     ...Object.entries(LANGUAGES).map(([language, ext]) => ({ language, ext })),
     ...Object.entries(TOOLCHAIN_LANGUAGES).map(([language, t]) => ({ language, ...t })),
   ];
-  for (const { language, ext, name = NAMES[language], probe } of languages) {
+  for (const { language, ext, name = NAMES[language], probe, reads } of languages) {
     if (!files.some((f) => ext.test(f))) continue;
     if (probe && !installed(probe)) { note(`The map shows the ${name} files without their functions: ${probe[0]} isn't installed.`); continue; }
     // One language archify can't read still leaves the others, and its files, on the map.
     try {
-      facts.push(await analyze(source, language, join(work, `facts-${language}`), signal, timeoutMs, files, config));
+      const read = await analyze(source, language, join(work, `facts-${language}`), signal, timeoutMs, files);
+      facts.push(read);
+      const unread = unreadNote({ name, ext, reads }, files, read);
+      if (unread) note(unread);
     } catch (error) {
       if (!(error instanceof CodeMapError) || error.timedOut || signal?.aborted) throw error;
-      note(`The map shows the ${name} files without their functions: ${error.message}`);
+      note(`The map shows the ${name} files without their functions: ${error.message.replace(/\.$/, "")}.`);
     }
   }
   return toGraph(facts, files);
+}
+
+/** What to say when archify read a toolchain language but skipped files of it (a Go module below
+ *  the root: 925 of etcd's 1,097 files), or "". A few (one platform's files) aren't worth a note. */
+export function unreadNote({ name, ext, reads }, files, facts) {
+  const read = new Set((facts.files ?? []).map((f) => f.path));
+  const all = files.filter((f) => ext.test(f));
+  const unread = all.filter((f) => !read.has(f)).length;
+  if (!reads || unread * 10 <= all.length) return "";
+  return `The map shows ${unread} of the ${all.length} ${name} files without their functions: archify reads ${reads}.`;
+}
+
+/** Why archify failed, from its receipt's first diagnostic. Its own message guesses at a missing
+ *  toolchain whenever one fails, so what is known comes first. */
+export function failureReason(d) {
+  if (d?.evidence?.code === "ETIMEDOUT") return "archify stopped after 2 minutes on them";
+  if (d?.evidence?.code === "ENOBUFS") return "there is more in them than archify can hand over";
+  if (d?.code === "extract/go-module-missing") return "archify reads the module at the repository's root, and there is no go.mod there";
+  return `archify couldn't read them (${d?.message ?? "no facts"})`.slice(0, 500);
 }
 
 /** archify parses untrusted code: it gets no tokens or secrets from this process, only what Node needs. */
@@ -126,7 +146,7 @@ export const archifyEnv = (env = process.env) => Object.fromEntries(ENV_KEPT.fil
 // node_modules), so those go before the first run; any other archify names (malformed,
 // or extending one dropped) goes before a retry.
 const TSCONFIG = /(?:^|[\\/])[jt]sconfig[^\\/]*\.json$/i;
-const TSCONFIG_RETRIES = 20;
+const RETRIES = 20;
 
 /** Tracked tsconfigs whose `extends` names a package rather than a path. */
 export function packageTsconfigs(source, files) {
@@ -139,17 +159,39 @@ export function packageTsconfigs(source, files) {
   });
 }
 
-async function analyze(source, language, out, signal, timeoutMs, files, config) {
+/** Every feature each tracked crate declares, by package. archify reads only a crate's default
+ *  features otherwise, and many libraries have none (hyper: 104 functions without, 605 with). */
+export function cargoFeatures(source, files) {
+  return Object.fromEntries(files.filter((f) => /(?:^|\/)Cargo\.toml$/.test(f)).flatMap((f) => {
+    let text;
+    try { text = readFileSync(join(source, f), "utf8").replace(/\r/g, ""); } catch { return []; }
+    // ponytail: a line scan, not a TOML parser; a package archify rejects is dropped in analyze().
+    const table = (name) => new RegExp(`^\\[${name}\\][^\\n]*\\n([\\s\\S]*?)(?=^\\[|(?![\\s\\S]))`, "m").exec(text)?.[1] ?? "";
+    const name = /^\s*name\s*=\s*["']([^"']+)["']/m.exec(table("package"))?.[1];
+    const features = [...table("features").matchAll(/^\s*["']?([\w+.-]+)["']?\s*=/gm)].map((m) => m[1]);
+    return name && features.length ? [[name, features]] : [];
+  }));
+}
+
+async function analyze(source, language, out, signal, timeoutMs, files) {
+  const settings = { exclude: ARCHIFY_EXCLUDE };
+  // Tests are on the map, as in every other language.
+  if (language === "rust") settings.rust = { tests: true, features: cargoFeatures(source, files) };
+  const config = `${out}-config.json`;
   if (language === "ts") for (const f of packageTsconfigs(source, files)) rmSync(join(source, f), { force: true });
   const root = resolve(source) + sep;
   for (let attempt = 0; ; attempt++) {
+    writeFileSync(config, JSON.stringify(settings));
     const result = await analyzeOnce(source, language, `${out}-${attempt}`, signal, timeoutMs, config);
     if (result.facts) return result.facts;
     const d = result.diagnostic;
+    // A crate outside the root workspace (an example with its own): read without its features.
+    const crate = /^No (?:captured workspace package named|feature \S+ in) (\S+)\.$/.exec(d?.message ?? "")?.[1];
+    if (language === "rust" && crate && Object.hasOwn(settings.rust.features, crate) && attempt < RETRIES) { delete settings.rust.features[crate]; continue; }
     // The config archify names, or (when TypeScript fails on a malformed one) the one its message names.
     const named = [d?.subject?.file, ...(String(d?.message ?? "").match(/[^\s'"=]+\.json/g) ?? [])]
       .filter(Boolean).map((f) => resolve(source, String(f))).find((f) => f.startsWith(root) && TSCONFIG.test(f) && existsSync(f));
-    if (language !== "ts" || !named || attempt >= TSCONFIG_RETRIES) throw new CodeMapError(`archify couldn't read them (${d?.message ?? "no facts"})`.slice(0, 500));
+    if (language !== "ts" || !named || attempt >= RETRIES) throw new CodeMapError(failureReason(d));
     rmSync(named);
   }
 }

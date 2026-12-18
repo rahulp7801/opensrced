@@ -65,6 +65,9 @@ child.on("exit", (status) => {
   if (!finished) console.log(`VS Code's output (last 40 lines):\n${readFileSync(log, "utf8").split("\n").slice(-40).join("\n")}`);
   // KEEP=1 leaves the profile (its logs/ say why VS Code stopped).
   if (process.env.KEEP) console.log(`profile kept: ${tmp}`);
-  else rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
+  else {
+    // VS Code's log files stay locked a moment after it exits (Windows): a leftover folder isn't a failed run.
+    try { rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch (error) { console.warn(`left behind: ${tmp} (${error.code})`); }
+  }
   process.exit(failed || status || !finished ? 1 : 0);
 });

@@ -22,7 +22,7 @@ const VENDOR = fileURLToPath(new URL("./vendor/archify/", import.meta.url));
 const CHECK = join(VENDOR, "modules", "code-analysis", "bin", "check.mjs");
 export const ARCHIFY_COMMIT = JSON.parse(readFileSync(join(VENDOR, "archify.json"), "utf8")).commit;
 // Bump CONVERTER when toGraph or graphHtml output, or the notes, change: with archify's commit it keys every cached map.
-const CONVERTER = 6;
+const CONVERTER = 7;
 export const CODEMAP_VERSION = `archify-${ARCHIFY_COMMIT.slice(0, 12)}-${CONVERTER}`;
 const TIMEOUT_MS = 15 * 60_000;
 
@@ -30,11 +30,10 @@ const TIMEOUT_MS = 15 * 60_000;
 export const LANGUAGES = { py: /\.pyi?$/i, ts: /\.(?:[mc]?[jt]s|[jt]sx)$/i, java: /\.java$/i };
 const NAMES = { py: "Python", ts: "JavaScript/TypeScript", java: "Java" };
 /** archify's adapters that need a toolchain, run only where it's installed: a Rust
- *  contributor has cargo, a Go one has go. Without it, those files are mapped as files only, and a note says so.
- *  Go also needs a root go.mod (archify reads one module); without it the Go files stay files only, with a note. */
+ *  contributor has cargo, a Go one has go. Without it, those files are mapped as files only, and a note says so. */
 export const TOOLCHAIN_LANGUAGES = {
   rust: { name: "Rust", ext: /\.rs$/i, probe: ["cargo", "--version"], reads: "the root workspace's crates and their tests, not examples, benches, proc macros or modules declared inside a macro" },
-  go: { name: "Go", ext: /\.go$/i, probe: ["go", "version"], reads: "the module at the repository's root, for one platform" },
+  go: { name: "Go", ext: /\.go$/i, probe: ["go", "version"], reads: "one platform's files, without vendored code or folders Go itself skips" },
 };
 // Asked from a neutral directory: go and rustup obey a go.mod or rust-toolchain.toml where they run (and may download that toolchain).
 const installed = ([cmd, ...args]) => spawnSync(cmd, args, { cwd: tmpdir(), env: archifyEnv(), timeout: 10_000, windowsHide: true, stdio: "ignore" }).status === 0;
@@ -116,8 +115,8 @@ export async function mapCheckout(source, work, signal, timeoutMs = TIMEOUT_MS, 
   return toGraph(facts, files);
 }
 
-/** What to say when archify read a toolchain language but skipped files of it (a Go module below
- *  the root: 925 of etcd's 1,097 files), or "". A few (one platform's files) aren't worth a note. */
+/** What to say when archify read a toolchain language but skipped files of it (a Rust crate outside
+ *  the root workspace), or "". A few (one platform's files) aren't worth a note. */
 export function unreadNote({ name, ext, reads }, files, facts) {
   const read = new Set((facts.files ?? []).map((f) => f.path));
   const all = files.filter((f) => ext.test(f));
@@ -126,12 +125,15 @@ export function unreadNote({ name, ext, reads }, files, facts) {
   return `The map shows ${unread} of the ${all.length} ${name} files without their functions: archify reads ${reads}.`;
 }
 
+const NO_MEMORY = "this machine doesn't have enough memory to read that many";
+
 /** Why archify failed, from its receipt's first diagnostic. Its own message guesses at a missing
  *  toolchain whenever one fails, so what is known comes first. */
 export function failureReason(d) {
   if (d?.evidence?.code === "ETIMEDOUT") return "archify stopped after 2 minutes on them";
   if (d?.evidence?.code === "ENOBUFS") return "there is more in them than archify can hand over";
-  if (d?.code === "extract/go-module-missing") return "archify reads the module at the repository's root, and there is no go.mod there";
+  // Linux kills what runs out of memory; go run reports its helper's death as text.
+  if (/signal: killed|out of memory/.test(String(d?.evidence?.stderr))) return NO_MEMORY;
   return `archify couldn't read them (${d?.message ?? "no facts"})`.slice(0, 500);
 }
 
@@ -173,11 +175,49 @@ export function cargoFeatures(source, files) {
   }));
 }
 
+/** One Go module out of a checkout's many (or none): archify reads the root module only, and big projects
+ *  keep their code in modules below it (etcd: 1,053 of 1,097 files). The disposable clone gets one go.mod,
+ *  at its root, and an import of one of the repository's modules names that module's folder instead, so
+ *  calls between modules are on the map too. Only the text inside quotes changes: lines stay where they are. */
+export function joinGoModules(source, files, goVersion) {
+  const modules = files.filter((f) => /(?:^|\/)go\.mod$/.test(f)).map((f) => {
+    const path = /^\s*module\s+["`]?([^\s"`]+)/m.exec(readFileSync(join(source, f), "utf8"))?.[1];
+    return { file: f, dir: f.slice(0, -"go.mod".length), path };
+  }).sort((a, b) => b.dir.length - a.dir.length); // innermost first
+  const root = modules.find((m) => m.dir === "")?.path ?? "repository.invalid";
+  const go = files.filter((f) => f.endsWith(".go"));
+  const packages = new Set(go.map((f) => f.slice(0, f.lastIndexOf("/") + 1)));
+  // An undotted name (example modules are often "main" or "test") may be another module's, or the standard library's: only its own files mean it.
+  const shared = new Map(modules.filter((m) => m.path?.split("/")[0].includes(".")).map((m) => [m.path, m]));
+  for (const file of go) {
+    const own = modules.find((m) => file.startsWith(m.dir));
+    const text = readFileSync(join(source, file), "latin1"); // every byte survives
+    const joined = text.replace(/"([^"\s\\]+)"/g, (quoted, path) => {
+      for (let at = path.length; at > 0; at = path.lastIndexOf("/", at - 1)) {
+        const name = path.slice(0, at);
+        const m = own?.path === name ? own : shared.get(name);
+        if (!m) continue;
+        const dir = `${m.dir}${path.slice(at + 1)}`.replace(/\/$/, "");
+        return packages.has(dir && `${dir}/`) ? `"${dir ? `${root}/${dir}` : root}"` : quoted;
+      }
+      return quoted;
+    });
+    if (joined !== text) writeFileSync(join(source, file), joined, "latin1");
+  }
+  for (const m of modules) rmSync(join(source, m.file));
+  // The installed Go's version, not the project's: a newer one than installed would be refused.
+  writeFileSync(join(source, "go.mod"), `module ${root}\n\ngo ${goVersion}\n`);
+}
+
+/** The installed Go's language version ("1.27"). Asked from a neutral directory, like `installed`. */
+const goVersion = () => /\bgo(\d+\.\d+)/.exec(spawnSync("go", ["version"], { cwd: tmpdir(), env: archifyEnv(), timeout: 10_000, windowsHide: true, encoding: "utf8" }).stdout ?? "")?.[1] ?? "1.21";
+
 async function analyze(source, language, out, signal, timeoutMs, files) {
   const settings = { exclude: ARCHIFY_EXCLUDE };
   // Tests are on the map, as in every other language.
   if (language === "rust") settings.rust = { tests: true, features: cargoFeatures(source, files) };
   const config = `${out}-config.json`;
+  if (language === "go") joinGoModules(source, files, goVersion());
   if (language === "ts") for (const f of packageTsconfigs(source, files)) rmSync(join(source, f), { force: true });
   const root = resolve(source) + sep;
   for (let attempt = 0; ; attempt++) {
@@ -207,6 +247,7 @@ async function analyzeOnce(source, language, out, signal, timeoutMs, config) {
     if (error.killed) throw Object.assign(new CodeMapError(`The code map took longer than ${Math.round(timeoutMs / 60_000)} minutes on this checkout.`), { timedOut: true });
     // V8's out-of-memory report ends in a native stack, so the reason is found, not tailed.
     if (/heap out of memory|Reached heap limit/i.test(String(error.stderr))) throw new CodeMapError(`archify ran out of memory on them (${Math.round(heapLimitMb())} MB).`);
+    if (error.signal === "SIGKILL") throw new CodeMapError(NO_MEMORY);
     stdout = error.stdout ?? "";
     if (!stdout) throw new CodeMapError(`archify failed on them (${String(error.stderr ?? error.message).trim().split("\n").slice(-2).join(" ").slice(0, 400)})`);
   }

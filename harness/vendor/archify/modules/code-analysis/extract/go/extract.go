@@ -361,13 +361,16 @@ func positionBefore(a, b record) bool {
 	return a["column"].(int) < b["column"].(int)
 }
 func (l *loader) annotateCallers(calls []record) {
+	// Changed by opensrcer (scripts/vendor-archify.mjs): functions grouped by file, not all scanned for every call.
+	byFile := map[string][]record{}
+	for _, def := range l.functions {
+		file, _ := def["file"].(string)
+		byFile[file] = append(byFile[file], def)
+	}
 	for _, call := range calls {
 		file, _ := call["file"].(string)
 		var best record
-		for _, def := range l.functions {
-			if def["file"] != file {
-				continue
-			}
+		for _, def := range byFile[file] {
 			kind, _ := def["definition"].(record)["kind"].(string)
 			span, _ := def["sourceRange"].(record)
 			if kind != "FuncDecl" || !positionWithin(call, span) {
@@ -817,6 +820,19 @@ func (l *loader) collectInterfaceEvidence() {
 			continue
 		}
 		emitted := false
+		// Changed by opensrcer (scripts/vendor-archify.mjs): asked once per interface and type, not once per method.
+		type fit struct {
+			concrete       *concreteType
+			value, pointer bool
+		}
+		fits := []fit{}
+		for _, concrete := range concretes {
+			value := types.Implements(concrete.named, info.iface)
+			pointer := types.Implements(types.NewPointer(concrete.named), info.iface)
+			if value || pointer {
+				fits = append(fits, fit{concrete, value, pointer})
+			}
+		}
 		for i := 0; i < info.iface.NumMethods(); i++ {
 			method := info.iface.Method(i)
 			anchor := l.interfaceMethods[method.Pos()]
@@ -830,12 +846,8 @@ func (l *loader) collectInterfaceEvidence() {
 			} else {
 				continue
 			}
-			for _, concrete := range concretes {
-				value := types.Implements(concrete.named, info.iface)
-				pointer := types.Implements(types.NewPointer(concrete.named), info.iface)
-				if !value && !pointer {
-					continue
-				}
+			for _, f := range fits {
+				concrete, value, pointer := f.concrete, f.value, f.pointer
 				methodSet := "value"
 				set := types.NewMethodSet(concrete.named)
 				if !value {

@@ -17,8 +17,9 @@ type CodeMap = {
   packageTsconfigs: (source: string, files: string[]) => string[];
   TOOLCHAIN_LANGUAGES: Record<"rust" | "go", Toolchain>;
   unreadNote: (language: Toolchain, files: string[], facts: { files?: { path: string }[] }) => string;
+  joinGoModules: (source: string, files: string[], goVersion: string) => void;
   cargoFeatures: (source: string, files: string[]) => Record<string, string[]>;
-  failureReason: (diagnostic?: { code: string; message: string; evidence: { code?: string | null } }) => string;
+  failureReason: (diagnostic?: { code: string; message: string; evidence: { code?: string | null; stderr?: string[] } }) => string;
 };
 // Compiled tests run as CommonJS; the harness's module is ESM.
 const load = () => (new Function("p", "return import(p)") as (p: string) => Promise<CodeMap>)(pathToFileURL(join(process.cwd(), "harness", "codemap.mjs")).href);
@@ -147,7 +148,7 @@ test("buildCodeMap: archify on a real checkout's commit, untracked files left ou
 // A toolchain language: read when its tool is installed (functions and calls), files only when it isn't.
 const TOOLCHAIN_CASES = [
   {
-    name: "Rust", tool: ["cargo", "--version"], file: "lib.rs",
+    name: "Rust", tool: ["cargo", "--version"], files: ["lib.rs"],
     tree: {
       "Cargo.toml": '[package]\nname = "adder"\nversion = "0.1.0"\nedition = "2021"\n',
       "src/lib.rs": "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n\npub fn twice(a: i32) -> i32 {\n    add(a, a)\n}\n",
@@ -155,12 +156,15 @@ const TOOLCHAIN_CASES = [
     labels: ["add()", "lib.rs", "twice()"], calls: ["twice() -> add()"],
   },
   {
-    name: "Go", tool: ["go", "version"], file: "adder.go",
+    name: "Go", tool: ["go", "version"], files: ["adder.go", "main.go"],
     tree: {
       "go.mod": "module example.com/adder\n\ngo 1.21\n",
+      // A module below the root, newer than any Go installed: read too, with its calls into the root's.
+      "cmd/go.mod": "module example.com/adder/cmd\n\ngo 1.999\n\nrequire example.com/adder v1.0.0\n",
+      "cmd/main.go": "package main\n\nimport \"example.com/adder\"\n\nfunc main() {\n\tprintln(adder.Twice(1))\n}\n",
       "adder.go": "package adder\n\nfunc Add(a, b int) int {\n\treturn a + b\n}\n\nfunc Twice(a int) int {\n\treturn Add(a, a)\n}\n",
     },
-    labels: ["Add()", "Twice()", "adder.go"], calls: ["Twice() -> Add()"],
+    labels: ["Add()", "Twice()", "adder.go", "main()", "main.go"], calls: ["Twice() -> Add()", "main() -> Twice()"],
   },
 ];
 for (const c of TOOLCHAIN_CASES) {
@@ -186,7 +190,7 @@ for (const c of TOOLCHAIN_CASES) {
         assert.deepEqual(edge(graph, "calls"), c.calls);
         assert.deepEqual(notes, []);
       } else {
-        assert.deepEqual(labels, [c.file], `without ${c.tool[0]}, the file alone`);
+        assert.deepEqual(labels, c.files, `without ${c.tool[0]}, the files alone`);
         assert.deepEqual(notes, [`The map shows the ${c.name} files without their functions: ${c.tool[0]} isn't installed.`], "and the map says so");
       }
     } finally {
@@ -229,14 +233,50 @@ test("buildCodeMap: programs come from PATH, never from the repository the serve
   }
 });
 
+test("joinGoModules: one go.mod at the root; imports between the repository's modules name folders, every other string and line stays", async () => {
+  const { joinGoModules } = await load();
+  const join1 = (tree: Record<string, string>) => {
+    const dir = mkdtempSync(join(tmpdir(), "gomods-"));
+    try {
+      for (const [f, text] of Object.entries(tree)) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text, "latin1"); }
+      joinGoModules(dir, Object.keys(tree), "1.27");
+      return Object.fromEntries([...new Set(["go.mod", ...Object.keys(tree)])].map((f) => [f, existsSync(join(dir, f)) ? readFileSync(join(dir, f), "latin1") : null]));
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  };
+  const out = join1({
+    "go.mod": "module go.example.io/app/v3\n\ngo 1.99\n",
+    "main.go": 'package main\n\nimport (\n\t"fmt"\n\tc "go.example.io/app/client/v3"\n\t"go.example.io/app/client/v3/gen"\n\t"go.example.io/app/client/v30"\n\t"test/x"\n)\n// \xe9 "quoted words"\n',
+    "client/go.mod": "// the client\nmodule go.example.io/app/client/v3 // v3\n",
+    "client/c.go": 'package client\n\nimport "go.example.io/app/v3/util"\n',
+    "util/u.go": "package util\n",
+    // An undotted module name means that module to its own files only: "test/x" in main.go isn't it.
+    "ex/go.mod": 'module "test"\r\n',
+    "ex/e.go": 'package main\n\nimport "test/x"\n',
+    "ex/x/x.go": "package x\n",
+  });
+  assert.equal(out["go.mod"], "module go.example.io/app/v3\n\ngo 1.27\n");
+  assert.equal(out["client/go.mod"], null);
+  assert.equal(out["ex/go.mod"], null);
+  // gen/ isn't committed, so that import stays the outside package it reads as; v30 is another module.
+  assert.equal(out["main.go"], 'package main\n\nimport (\n\t"fmt"\n\tc "go.example.io/app/v3/client"\n\t"go.example.io/app/client/v3/gen"\n\t"go.example.io/app/client/v30"\n\t"test/x"\n)\n// \xe9 "quoted words"\n');
+  assert.equal(out["client/c.go"], 'package client\n\nimport "go.example.io/app/v3/util"\n');
+  assert.equal(out["ex/e.go"], 'package main\n\nimport "go.example.io/app/v3/ex/x"\n');
+
+  // No go.mod at the root, or none at all.
+  const nested = join1({ "api/go.mod": "module example.com/api\n", "api/a.go": 'package api\n\nimport "example.com/api/db"\n', "api/db/d.go": "package db\n" });
+  assert.equal(nested["go.mod"], "module repository.invalid\n\ngo 1.27\n");
+  assert.equal(nested["api/a.go"], 'package api\n\nimport "repository.invalid/api/db"\n');
+  assert.equal(join1({ "a.go": "package a\n" })["go.mod"], "module repository.invalid\n\ngo 1.27\n");
+});
+
 test("unreadNote: says so when a toolchain language's files were mostly skipped, not for a stray one", async () => {
   const { unreadNote, TOOLCHAIN_LANGUAGES: { go, rust } } = await load();
   const files = [...Array.from({ length: 10 }, (_, i) => `pkg/f${i}.go`), "README.md"];
   const read = (n: number) => ({ files: files.slice(0, n).map((path) => ({ path })) });
   assert.equal(unreadNote(go, files, read(10)), "");
   assert.equal(unreadNote(go, files, read(9)), "", "one platform's file");
-  assert.equal(unreadNote(go, files, read(4)), "The map shows 6 of the 10 Go files without their functions: archify reads the module at the repository's root, for one platform.");
-  assert.equal(unreadNote(go, files, {}), "The map shows 10 of the 10 Go files without their functions: archify reads the module at the repository's root, for one platform.");
+  assert.equal(unreadNote(go, files, read(4)), "The map shows 6 of the 10 Go files without their functions: archify reads one platform's files, without vendored code or folders Go itself skips.");
+  assert.equal(unreadNote(go, files, {}), "The map shows 10 of the 10 Go files without their functions: archify reads one platform's files, without vendored code or folders Go itself skips.");
   assert.equal(unreadNote(go, [], {}), "");
   assert.equal(unreadNote({ ...rust, reads: undefined }, ["a.rs"], {}), "", "a language archify reads whole");
 });
@@ -246,8 +286,8 @@ test("failureReason: the known cause, not archify's guess at a missing toolchain
   const message = "Go 1.18+ with its compiler is required.";
   assert.equal(failureReason({ code: "extract/go-failed", message, evidence: { code: "ETIMEDOUT" } }), "archify stopped after 2 minutes on them");
   assert.equal(failureReason({ code: "extract/go-failed", message, evidence: { code: "ENOBUFS" } }), "there is more in them than archify can hand over");
-  assert.match(failureReason({ code: "extract/go-module-missing", message, evidence: {} }), /there is no go\.mod there$/);
-  assert.equal(failureReason({ code: "extract/go-failed", message, evidence: { code: null } }), `archify couldn't read them (${message})`);
+  assert.equal(failureReason({ code: "extract/go-failed", message, evidence: { code: null, stderr: ["panic: x"] } }), `archify couldn't read them (${message})`);
+  assert.equal(failureReason({ code: "extract/go-failed", message, evidence: { code: null, stderr: ["signal: killed"] } }), "this machine doesn't have enough memory to read that many");
   assert.equal(failureReason(undefined), "archify couldn't read them (no facts)");
 });
 

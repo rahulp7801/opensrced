@@ -1,2 +1,2 @@
-# Vendored archify (scripts/vendor-archify.mjs): byte for byte as upstream.
+# Vendored archify (scripts/vendor-archify.mjs): as upstream, except the Go patch that script makes.
 harness/vendor/** -text -diff linguist-vendored

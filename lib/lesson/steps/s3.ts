@@ -38,7 +38,7 @@ export function libraryName(label: string, file = ""): string {
     if (parts.length < 2 || /^javax?$/.test(parts[0])) return ""; // java.util, or a class of the project's own
     const group = /^(?:com|org|net|io|dev|edu|gov|me|de|fr|uk|cn|ch)$/.test(parts[0]);
     const name = group ? (/^(?:apache|google|github)$/.test(parts[1]) ? parts[2] : parts[1]) : parts[0];
-    return (name ?? "").replace(/framework$/, "");
+    return (name ?? "").replace(/framework$/, "").replace(/^common$/, "guava");
   }
   if (/\.rs$/.test(file)) {
     const name = packageName(label);
@@ -92,7 +92,9 @@ export const s3: StepDef<LibraryPick[]> = {
   parseAnswer: parsePicks,
   grade(ctx, picks) {
     const missingLink = picks.filter((p) => !p.url).map((p) => p.name);
-    const top = topDependencies(ctx.graph);
+    // Tests and docs import the project itself: it isn't its own dependency.
+    const own = ctx.repo.split("/").at(-1)?.toLowerCase();
+    const top = topDependencies(ctx.graph, 6).filter((library) => library !== own).slice(0, 5);
     const hits = picks.filter((p) => top.some((library) => isPick(p.name, library))).map((p) => p.name);
     // Without a graph there is nothing to rank against: the links decide.
     const inTop = top.length === 0 || hits.length > 0;

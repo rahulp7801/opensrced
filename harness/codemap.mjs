@@ -22,7 +22,7 @@ const VENDOR = fileURLToPath(new URL("./vendor/archify/", import.meta.url));
 const CHECK = join(VENDOR, "modules", "code-analysis", "bin", "check.mjs");
 export const ARCHIFY_COMMIT = JSON.parse(readFileSync(join(VENDOR, "archify.json"), "utf8")).commit;
 // Bump CONVERTER when toGraph or graphHtml output, or the notes, change: with archify's commit it keys every cached map.
-const CONVERTER = 8;
+const CONVERTER = 9;
 export const CODEMAP_VERSION = `archify-${ARCHIFY_COMMIT.slice(0, 12)}-${CONVERTER}`;
 const TIMEOUT_MS = 15 * 60_000;
 
@@ -363,7 +363,8 @@ export function toGraph(factsList, files = []) {
       if (!from) continue;
       if (i.resolved && i.to && fileId.has(i.to)) { imported(from, fileId.get(i.to), i); continue; }
       // A package outside the repository: a node with no file, as graphify drew them (s3 counts these).
-      if (!i.specifier || /^[./]/.test(i.specifier)) continue;
+      // "<computed>" is archify's word for require(variable): no package to draw.
+      if (!i.specifier || /^[./<]/.test(i.specifier)) continue;
       let target = external.get(i.specifier);
       if (!target) {
         target = unique(`ext_${slug(i.specifier)}`);

@@ -32,7 +32,7 @@ test("libraryName: what a person calls it, in each language; the standard librar
     ["a.go", "github.com/spf13/cobra/doc", "cobra"], ["a.go", "gopkg.in/yaml.v3", "yaml"], ["a.go", "golang.org/x/net/http2", "net"],
     ["a.go", "google.golang.org/grpc/codes", "grpc"], ["a.go", "go.uber.org/zap", "zap"], ["a.go", "net/http", ""], ["a.go", "fmt", ""],
     ["A.java", "org.springframework.web.bind.annotation.GetMapping", "spring"], ["A.java", "org.junit.jupiter.api.Test", "junit"],
-    ["A.java", "com.google.gson.Gson", "gson"], ["A.java", "jakarta.persistence.Entity", "jakarta"], ["A.java", "java.util.List", ""], ["A.java", "JsonReader", ""],
+    ["A.java", "com.google.gson.Gson", "gson"], ["A.java", "com.google.common.collect.ImmutableList", "guava"], ["A.java", "jakarta.persistence.Entity", "jakarta"], ["A.java", "java.util.List", ""], ["A.java", "JsonReader", ""],
     ["a.rs", "tokio::sync::oneshot", "tokio"], ["a.rs", "std::time::Duration", ""],
     ["a.py", "werkzeug.exceptions", "werkzeug"], ["a.py", "collections.abc", ""], ["a.py", "__future__", ""],
     ["a.ts", "@scope/pkg/sub", "@scope/pkg"], ["a.tsx", "react", "react"], ["a.ts", "node:fs", ""], ["a.ts", "fs/promises", ""], ["a.ts", "@/lib/x", ""],
@@ -51,6 +51,9 @@ test("s3 takes a library by the name people use, in Go and Java too", () => {
   for (const name of ["cobra", "Cobra", "spf13/cobra", "github.com/spf13/cobra"]) assert.equal(passes(go, name), true, name);
   for (const name of ["Spring Boot", "JUnit 5", "junit"]) assert.equal(passes(java, name), true, name);
   for (const name of ["fmt", "github", "cobra-cli"]) assert.equal(passes(go, name), false, name);
+  const self = { ...importing("a.ts", ["ky", "express"]), repo: "sindresorhus/ky" };
+  assert.equal(passes(self, "express"), true);
+  assert.equal(passes(self, "ky"), false, "the project is not its own library");
   assert.equal(passes(ctx, "Jinja"), true, "jinja2");
   assert.equal(passes(ctx, "jinja2-cli"), false);
 });

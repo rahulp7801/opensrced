@@ -22,7 +22,7 @@ const VENDOR = fileURLToPath(new URL("./vendor/archify/", import.meta.url));
 const CHECK = join(VENDOR, "modules", "code-analysis", "bin", "check.mjs");
 export const ARCHIFY_COMMIT = JSON.parse(readFileSync(join(VENDOR, "archify.json"), "utf8")).commit;
 // Bump CONVERTER when toGraph or graphHtml output, or the notes, change: with archify's commit it keys every cached map.
-const CONVERTER = 7;
+const CONVERTER = 8;
 export const CODEMAP_VERSION = `archify-${ARCHIFY_COMMIT.slice(0, 12)}-${CONVERTER}`;
 const TIMEOUT_MS = 15 * 60_000;
 
@@ -268,6 +268,26 @@ async function analyzeOnce(source, language, out, signal, timeoutMs, config) {
 const slug = (s) => s.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "").toLowerCase();
 const fileSlug = (path) => slug(path.replace(/\.[^./]+$/, ""));
 
+/** A Go import names a package, and archify answers with every file of it: vault's 2,664 files got 134,170
+ *  import links, too many to draw and 18 MB of page. Kept: the files whose functions the importer calls, or
+ *  the package's main file when it calls none (a file used only for its types has no link of its own). */
+function packageImports(facts) {
+  const imports = facts.imports ?? [];
+  const packages = new Map(); // one import statement → its package's files
+  for (const i of imports) {
+    if (!i.resolved || !/\.go$/.test(i.from)) continue;
+    const key = `${i.from}\0${i.line}\0${i.specifier}`;
+    packages.set(key, [...(packages.get(key) ?? []), i]);
+  }
+  if (!packages.size) return imports;
+  const called = new Set((facts.calls ?? []).filter((c) => c.target?.file).map((c) => `${c.file}\0${c.target.file}`));
+  const main = (i) => basename(i.to) === `${basename(dirname(i.to))}.go`;
+  return [...imports.filter((i) => !i.resolved || !/\.go$/.test(i.from)), ...[...packages.values()].flatMap((files) => {
+    const used = files.filter((i) => called.has(`${i.from}\0${i.to}`));
+    return used.length ? used : [files.find(main) ?? files[0]];
+  })];
+}
+
 /** archify's facts (one per language) as the app's graph. `files` (the checkout's tracked
  *  files) adds a file node for every code file no adapter read. Pure; exported for tests. */
 export function toGraph(factsList, files = []) {
@@ -338,7 +358,7 @@ export function toGraph(factsList, files = []) {
       if (seen) seen.weight += 1;
       else imports.set(`${source}\0${target}`, { source, target, file: i.from, line: i.line, weight: 1 });
     };
-    for (const i of facts.imports ?? []) {
+    for (const i of packageImports(facts)) {
       const from = fileId.get(i.from);
       if (!from) continue;
       if (i.resolved && i.to && fileId.has(i.to)) { imported(from, fileId.get(i.to), i); continue; }

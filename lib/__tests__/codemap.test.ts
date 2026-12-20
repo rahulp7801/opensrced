@@ -90,6 +90,20 @@ test("toGraph: a TypeScript class archify lists no symbol for is made from its f
   assert.deepEqual(g.nodes.filter((n) => n.label.startsWith("a.")).map((n) => n.id).sort(), ["src_a", "src_a_2"]);
 });
 
+test("toGraph: a Go import links to the files it calls into, or the package's main file, not to the whole package", async () => {
+  const { toGraph } = await load();
+  const files = ["main.go", "doc_test.go", "db/a.go", "db/db.go", "db/open.go"];
+  const imports = ["main.go", "doc_test.go"].flatMap((from) => ["db/a.go", "db/db.go", "db/open.go"].map((to) => ({ from, to, line: 3, specifier: "example.com/app/db", resolved: true })));
+  const graph = toGraph([{
+    files: files.map((path) => ({ path })),
+    functions: [{ file: "main.go", name: "main", qualname: "main", line: 5, endLine: 8 }, { file: "db/open.go", name: "Open", qualname: "Open", line: 2, endLine: 4 }],
+    imports: [...imports, { from: "main.go", line: 2, specifier: "fmt", resolved: false }],
+    calls: [{ file: "main.go", line: 6, target: { file: "db/open.go", line: 2 } }, { file: "main.go", line: 7, target: { line: 5 } }],
+  }]);
+  assert.deepEqual(edge(graph, "imports_from"), ["doc_test.go -> db.go", "main.go -> fmt", "main.go -> open.go"]);
+  assert.deepEqual(edge(graph, "calls"), ["main() -> Open()", "main() -> main()"]);
+});
+
 test("graphHtml: the overlays' nodesDS, data escaped against closing the script; a huge graph is drawn by file", async () => {
   const { toGraph, graphHtml, VIEW_MAX_NODES } = await load();
   const small = graphHtml(toGraph([{ files: [{ path: "x.py" }], functions: [{ file: "x.py", name: "f", qualname: "f", line: 1, endLine: 1 }] }]));
